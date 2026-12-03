@@ -248,3 +248,31 @@
   .m-controls { gap: 8px; }
   .m-dial { width: 140px; }
 }
+
+.metro-status {
+  flex-wrap: wrap;
+  border-bottom: 1px solid #d3ba72;
+  padding-bottom: 14px;
+}
+#m-bar, #m-status {
+  font: 600 .8rem ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+#m-bar { margin-inline-start: auto; }
+#m-status {
+  border: 1px solid #d3ba72;
+  padding: 5px 9px;
+  border-radius: 999px;
+}
+.m-dial {
+  background: radial-gradient(circle, #fffaf0 63%, transparent 64%),
+    repeating-conic-gradient(from 0deg, #866d57 0deg 1deg, #fff7df 1deg 10deg);
+}
+.metro-pad #m-play { min-width: 106px; }
+.metro #m-beats button.pulse {
+  outline: 3px solid var(--plum);
+  outline-offset: 2px;
+}
+#m-meters { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 16px; }
+#m-meters button { padding: 5px 10px; font-variant-numeric: tabular-nums; }
+#m-meters [aria-pressed=true] { background: var(--plum); color: white; }

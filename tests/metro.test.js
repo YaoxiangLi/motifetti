@@ -121,3 +121,12 @@ test('scheduled pulse deadlines retain phase over a simulated hour of irregular 
     delete globalThis.cancelAnimationFrame;
   }
 });
+test('swing keeps beat duration and gap training mutes complete bars', async () => {
+  const {stepSeconds, audiblePulse} = await import('../src/modules/metronome/rhythm.js');
+  const settings = {...demoPresets[0].settings, bpm:120, division:2, swing:60, silentEvery:2};
+  assert.equal(stepSeconds(settings,0), .3);
+  assert.equal(stepSeconds(settings,1), .2);
+  for(let i=8;i<16;i++) assert.equal(audiblePulse(i,settings),null);
+  assert.equal(audiblePulse(16,settings),0);
+  assert.equal(stepSeconds({...settings,division:3},1),1/6);
+});

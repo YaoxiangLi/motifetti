@@ -94,6 +94,11 @@ try {
   }).waitFor();
   await page.locator('#m-bpm').fill('136');
   await page.locator('#m-bpm').press('Tab');
+  await page.getByRole('button',{name:'6/8',exact:true}).click();
+  assert.equal(await page.locator('#m-unit').inputValue(), '8');
+  await page.locator('#m-div').selectOption('2');
+  await page.locator('#m-swing').selectOption('60');
+  await page.locator('#m-gap').selectOption('2');
   await page.locator('#m-count').selectOption('7');
   assert.equal(await page.locator('#m-beats button').count(), 7);
   await page.locator('#m-stop').click();
@@ -130,6 +135,10 @@ try {
   await page.waitForFunction(() => document.querySelector('[data-note]')?.textContent === 'A2', undefined, {
     timeout: 15000
   });
+  await page.locator('[data-mode]').selectOption('Automatic');
+  await page.locator('[data-tolerance]').selectOption('2');
+  await page.getByText('1 of 6 strings checked', {exact:true}).waitFor();
+  await page.getByRole('button',{name:'Reset checkmarks'}).click();
   await screenshot('tuner');
   await page.getByRole('button', {
     name: 'Stop tuning'

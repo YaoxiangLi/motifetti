@@ -12,10 +12,10 @@ Together, Motifetti embodies our vision of a playful collection of tools that br
 
 ## Practice tools
 
-- **Metronome.** Start playback, drag the dial vertically, type a tempo, or tap a pulse. Choose 1–16 beats per bar, a beat unit, and up to eight subdivisions. Select the Polyrhythm Practice preset for a three-against-four exercise. Click beat numbers to cycle their accents. Assign and preview five synthesized sounds independently for accents, normal beats and subdivisions. Space controls playback, T taps tempo and the arrow keys adjust BPM.
+- **Metronome.** Start playback, drag the dial vertically, type a tempo, or tap a pulse. Choose 1–16 beats per bar, a beat unit, and up to eight subdivisions. Select the Polyrhythm Practice preset for a three-against-four exercise. Choose a common meter in one tap. Use swing on even subdivisions or gap training to silence every second, third, or fifth bar. Click beat numbers to cycle their accents. Assign and preview five synthesized sounds independently for accents, normal beats and subdivisions. Space controls playback, T taps tempo and the arrow keys adjust BPM.
 - **Presets.** Play a demonstration preset or save your own tempo, meter, pattern and sound settings. Use the name field and Save changes to rename or update a preset. Duplicate, delete or reorder presets in the local playlist.
 - **Practice sessions.** Automator moves between start and end tempos over a duration. Warmup holds each stage for a configured number of seconds. Pause and resume from the session controls or stop from the main transport.
-- **Guitar tuner.** Start tuning and grant microphone permission. Pluck one string at a time. Read the note, frequency and cents, or follow the flat/in-tune/sharp meter. Select a string manually, tune chromatically, or choose a six-string tuning. Seven supplied tunings and a custom note list support alternate setups. Adjust A4 from 430 to 450 Hz, switch microphones, or play a reference tone.
+- **Guitar tuner.** Start tuning and grant microphone permission. Pluck one string at a time. Read the note, frequency and cents, or follow the flat/in-tune/sharp meter. Select a string manually, tune chromatically, or choose a six-string tuning. Eleven supplied tunings and a custom note list support alternate setups. A string held within the selected tolerance for 450 ms earns a checkmark. Adjust A4 from 430 to 450 Hz, switch microphones, or play a reference tone.
 
 ## Run locally
 

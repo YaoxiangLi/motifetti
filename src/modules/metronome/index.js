@@ -1,5 +1,5 @@
 import { unlock } from '../../core/audio.js';
-import { defaults, demoPresets, sounds, tempoName, tapTempo, clamp, progression } from './rhythm.js';
+import { defaults, barNumber, isSilentBar, demoPresets, sounds, tempoName, tapTempo, clamp, progression } from './rhythm.js';
 import { Scheduler, click } from './scheduler.js';
 import { playlist } from './playlist.js';
 const options = values => values.map(value => '<option>' + value + '</option>').join('');
@@ -40,12 +40,13 @@ export function mount(root) {
     taps = [];
   const abort = new AbortController();
   root.innerHTML = `<section class="metro"><header><h1>Metronome</h1><p>Set your pulse and play along.</p></header><div class="metro-grid"><section class="metro-pad">
-    <div class="metro-status"><strong id="m-meter"></strong><span id="m-status" role="status">Stopped</span></div>
+    <div class="metro-status"><strong id="m-meter"></strong><span id="m-bar">Bar 1</span><span id="m-status" role="status">Stopped</span></div>
     <div class="m-controls"><button id="m-minus" aria-label="Decrease tempo">−</button><div class="m-dial" id="m-dial" title="Drag up or down to change tempo"><input aria-label="Tempo in BPM" type="number" min="20" max="300" id="m-bpm"><b>BPM</b><span id="m-mark"></span></div><button id="m-plus" aria-label="Increase tempo">+</button></div>
     <div id="m-beats" aria-label="Beat accents"></div><div id="m-subs" aria-label="Subdivisions"></div>
     <div class="m-actions"><button class="m-primary" id="m-play">▶ Start</button><button id="m-stop" disabled>Stop</button><button id="m-tap">Tap tempo</button></div>
     <small>Space to play or pause · T to tap · ↑ ↓ to adjust</small></section>
-    <aside><section class="m-panel"><h2>Rhythm</h2><div class="m-row"><label>Beats per bar<select id="m-count">${options(range(16))}</select></label><label>Beat unit<select id="m-unit">${options([1, 2, 4, 8, 16])}</select></label></div><label>Subdivision<select id="m-div">${labels.map((label, i) => '<option value="' + (i + 1) + '">' + label + '</option>').join('')}</select></label><label id="m-cross-label"><input type="checkbox" id="m-cross"> Three against four</label><small>In 4/4, two per beat gives eighth notes and four gives sixteenths. Tap a beat to cycle accent, normal, and silent.</small></section>
+    <aside><section class="m-panel"><h2>Rhythm</h2><div id="m-meters" role="group" aria-label="Common time signatures">${['2/4','3/4','4/4','5/4','6/8','7/8','12/8'].map(meter => '<button type="button">'+meter+'</button>').join('')}</div><div class="m-row"><label>Beats per bar<select id="m-count">${options(range(16))}</select></label><label>Beat unit<select id="m-unit">${options([1, 2, 4, 8, 16])}</select></label></div><label>Subdivision<select id="m-div">${labels.map((label, i) => '<option value="' + (i + 1) + '">' + label + '</option>').join('')}</select></label><label id="m-swing-label">Subdivision feel<select id="m-swing"><option value="50">Straight · 50%</option><option value="56">Light swing · 56%</option><option value="60">Swing · 60%</option><option value="66.66666666666667">Shuffle · 2:1</option><option value="75">Hard swing · 75%</option></select></label>
+    <label>Gap training<select id="m-gap"><option value="0">All bars audible</option><option value="2">Play 1 bar, rest 1</option><option value="3">Play 2 bars, rest 1</option><option value="5">Play 4 bars, rest 1</option></select></label><label id="m-cross-label"><input type="checkbox" id="m-cross"> Three against four</label><small>In 4/4, two per beat gives eighth notes and four gives sixteenths. Tap a beat to cycle accent, normal, and silent.</small></section>
     <details class="m-panel"><summary>Sound settings</summary><label>Volume<input id="m-vol" type="range" min="0" max="1" step=".01"></label><label><input type="checkbox" id="m-mute"> Mute clicks</label>
     ${['Accent', 'Normal beat', 'Subdivision'].map((name, i) => '<div class="m-row"><label>' + name + '<select id="m-sound' + i + '">' + options(Object.keys(sounds)) + '</select></label><button id="m-preview' + i + '" aria-label="Preview ' + name + '">Preview</button></div>').join('')}</details></aside></div>
     <div class="metro-grid"><section class="m-panel"><h2>Presets</h2><label>Playlist<select id="m-list"></select></label><label>Preset name<input id="m-name" maxlength="80" placeholder="Name your preset"></label><div class="m-actions" id="m-presets">${['Play preset', 'Create', 'Save changes', 'Duplicate', 'Delete', 'Move up', 'Move down'].map(x => '<button>' + x + '</button>').join('')}</div></section>
@@ -72,6 +73,10 @@ export function mount(root) {
     if (persist) save('settings', state);
   }
   function rhythm() {
+    for (const button of $('meters').children) {
+      button.setAttribute('aria-pressed', String(button.textContent === state.beats + '/' + state.unit));
+    }
+    $('swing-label').hidden = state.division % 2 !== 0;
     $('cross-label').hidden = state.beats !== 4 || state.division !== 3;
     $('cross').checked = Boolean(state.crossRhythm);
     $('meter').textContent = state.beats + '/' + state.unit + '  ·  ' + labels[state.division - 1];
@@ -81,14 +86,17 @@ export function mount(root) {
   function sync() {
     bpm(state.bpm, false);
     rhythm();
-    for (const [id, key] of [['count', 'beats'], ['unit', 'unit'], ['div', 'division'], ['vol', 'volume']]) $(id).value = state[key];
+    for (const [id, key] of [['count', 'beats'], ['unit', 'unit'], ['div', 'division'], ['vol', 'volume'], ['swing', 'swing'], ['gap', 'silentEvery']]) $(id).value = state[key];
     $('mute').checked = state.muted;
     state.voices.forEach((voice, i) => $('sound' + i).value = voice);
   }
   function paint({
     beat,
-    sub
+    sub,
+    index = 0
   }) {
+    const bar = 'Bar ' + barNumber(index, state) + (isSilentBar(index, state) ? ' · Rest' : '');
+    if ($('bar').textContent !== bar) $('bar').textContent = bar;
     Array.from($('beats').children).forEach((el, i) => el.classList.toggle('pulse', i === beat));
     Array.from($('subs').children).forEach((el, i) => el.classList.toggle('pulse', i === sub));
   }
@@ -207,10 +215,18 @@ export function mount(root) {
   }, {
     signal: abort.signal
   });
-  for (const [id, key] of [['count', 'beats'], ['unit', 'unit'], ['div', 'division'], ['vol', 'volume']]) on(id, 'change', e => {
+  for (const [id, key] of [['count', 'beats'], ['unit', 'unit'], ['div', 'division'], ['vol', 'volume'], ['swing', 'swing'], ['gap', 'silentEvery']]) on(id, 'change', e => {
     state[key] = Number(e.target.value);
     while (state.accents.length < state.beats) state.accents.push(1);
     rhythm();
+    save('settings', state);
+  });
+  on('meters', 'click', event => {
+    if (event.target.tagName !== 'BUTTON') return;
+    const [beats, unit] = event.target.textContent.split('/').map(Number);
+    Object.assign(state, {beats, unit});
+    state.accents = range(beats).map(n => n === 1 || (unit === 8 && beats % 3 === 0 && n % 3 === 1) ? 2 : 1);
+    sync();
     save('settings', state);
   });
   on('beats', 'click', e => {
@@ -283,7 +299,7 @@ export function mount(root) {
     if (op !== 'Create' && !item) return;
     if (op === 'Play preset') {
       stop();
-      Object.assign(state, structuredClone(item.settings));
+      Object.assign(state, structuredClone(defaults), structuredClone(item.settings));
       sync();
       save('settings', state);
       start();

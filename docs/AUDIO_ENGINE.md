@@ -9,3 +9,5 @@ The tuner captures one microphone stream into an analyser. A module worker calcu
 Start tuning requests permission. Stop, cancelled permission requests, disconnected devices and route changes release microphone resources. Reference playback stops listening to avoid the microphone tuning to the app's own output.
 
 Run `npm test` for the scheduler integration and synthetic pitch benchmarks. The pitch fixture spans the six standard strings, three detunings, two amplitudes and three sample rates, with harmonics and seeded noise. Each accepted estimate must fall within one cent. Physical microphone accuracy also depends on string attack, noise, input processing and the instrument.
+
+Even subdivisions can use swing. The scheduler redistributes each pair of pulse intervals while preserving its total beat duration. Gap training skips sound generation on the selected rest bars and keeps the visual pulse running. The tuner transfers a reusable capture buffer between the analyser and its worker. Pitch interpolation retains three successive difference values and avoids allocating a lag table for each frame.

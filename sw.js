@@ -1,5 +1,5 @@
-const RELEASE = "704853f9392f2ccaf5a4";
-const ASSETS = ["favicon.svg","icons/motifetti-180.png","icons/motifetti-192.png","icons/motifetti-512.png","index.html","manifest.webmanifest","src/app/app.js","src/art/hero.svg","src/art/metronome.svg","src/art/tuner.svg","src/core/audio.js","src/formats/registry.js","src/modules/metronome/index.js","src/modules/metronome/playlist.js","src/modules/metronome/rhythm.js","src/modules/metronome/scheduler.js","src/modules/metronome/style.css","src/modules/tuner/index.js","src/modules/tuner/pitch.js","src/modules/tuner/tuner.css","src/modules/tuner/worker.js","src/music/model/score.js","src/styles/base.css"];
+const RELEASE = "7e9550d20c95b5f3fe9b";
+const ASSETS = ["assets/Bravura-CEAu5fi8.woff2","assets/audio-D33fzPP1.js","assets/index-DIJbZQ0-.css","assets/index-YoslwjIa.js","assets/metronome-CAafNYp6.js","assets/notation-8l1dEzLi.js","assets/tuner-DpBoLVON.js","assets/worker-fSqde9so.js","favicon.svg","icons/motifetti-180.png","icons/motifetti-192.png","icons/motifetti-512.png","index.html","licenses/Bravura-OFL.txt","manifest.webmanifest"];
 // The build inserts the release hash and bundled file list below.
 const files = new Set(ASSETS.map(path => new URL(path, self.registration.scope).href));
 const shell = new URL('./index.html', self.registration.scope).href;
@@ -24,7 +24,9 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
-  const url = event.request.url;
+  const requestUrl = new URL(event.request.url);
+  requestUrl.hash = '';
+  const url = requestUrl.href;
   const home = url === self.registration.scope || url === shell;
   if (!home && !files.has(url)) return;
   event.respondWith((async () => {

@@ -1,0 +1,1 @@
+var e;async function t(){let t=window.AudioContext||window.webkitAudioContext;if(!t)throw Error(`Web Audio is unavailable in this browser.`);return(!e||e.state===`closed`)&&(e=new t),e.state!==`running`&&await e.resume(),e}export{t};

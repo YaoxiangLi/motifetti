@@ -1,0 +1,1 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="12" fill="#59234f"/><g fill="#fff0b8"><path id="p" d="M23 23C3 24 6 10 14 9C21 8 24 15 23 23Z"/><use href="#p" transform="rotate(90 24 24)"/><use href="#p" transform="rotate(180 24 24)"/><use href="#p" transform="rotate(270 24 24)"/></g></svg>

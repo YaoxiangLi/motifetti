@@ -1,0 +1,5 @@
+node_modules/
+dist/
+test-results/
+# Local visual references supplied for design review
+/[1-6].png

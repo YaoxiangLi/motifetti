@@ -1,0 +1,12 @@
+# Third-party notices
+
+Motifetti's two tools run with native browser APIs. The geometric illustrations are original application artwork. Typography uses device fonts. The click sounds and string references are synthesized with Web Audio.
+
+| Direct development tool | Version | License | Use |
+|---|---|---|---|
+| Vite | 8.1.3 | MIT | Development server and production bundler |
+| Playwright | 1.61.1 | Apache-2.0 | Browser automation |
+
+The npm lockfile records exact transitive versions, integrity hashes and licenses, including platform-specific optional packages. The build tools include Rolldown (MIT), Lightning CSS (MPL-2.0) and PostCSS (MIT). Their package distributions carry the full license notices. Chromium is downloaded separately for browser testing.
+
+The product includes no third-party recordings, score fonts, notation SDKs or format adapters.

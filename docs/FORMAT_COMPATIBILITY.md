@@ -1,9 +1,10 @@
 # File compatibility
 
-V1 operates on live audio and local settings. Its format registry is empty.
+V1 operates on live audio and local settings. The notation development preview can open and download Motifetti native score files.
 
 | Family and target versions | Import | Export | Level / fixtures |
 |---|---|---|---|
+| Motifetti native score (.motifetti) | Schema 2, empty schema 1 migration | Schema 2 | Acceptance-score semantic round trip |
 | MusicXML 4.0 (.musicxml, .xml, .mxl) | Planned | Planned | Unrated |
 | Standard MIDI Files 0 and 1 | Planned | Planned | Unrated |
 | Overture .ove and .ovex | Research | Research | Unrated |

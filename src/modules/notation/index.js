@@ -1,0 +1,537 @@
+import {editableScore, demoScore, duration, noteValues, makeMeasure, makePart, validateScore, cleanTies,
+  nextEvent, pitchLabel, pitchAt, midiPitch} from '../../music/model/score.js';
+import {listProjects, saveProject, deleteProject} from './storage.js';
+import {nativeScore} from '../../formats/native/score.js';
+import {compileScore, Transport} from './playback.js';
+import {drawScore} from './render.js';
+
+const durations = ['Whole', 'Half', 'Quarter', 'Eighth', 'Sixteenth', '32nd', '64th'];
+const option = (value, label) => new Option(label, value);
+const identity = () => crypto.randomUUID();
+
+export function mount(root) {
+  root.innerHTML = `<section class="notation">
+    <header class="notation-title"><div><h1>Sheet Music</h1><p>Compose, play and print your score.</p></div>
+      <div class="notation-actions"><button data-do="new">New</button><button data-do="demo">Open example</button><button data-do="print">Print</button></div></header>
+    <div class="notation-library"><label>Saved scores<select data-field="library"><option value="">Choose a score</option></select></label>
+      <button data-do="open">Open</button><button data-do="save">Save</button><button data-do="duplicate">Save a copy</button>
+      <button data-do="import">Import score</button><button data-do="export">Download</button><button data-do="delete-project">Delete saved score</button>
+      <input type="file" accept=".motifetti,.json" data-field="file" hidden><output role="status"></output></div>
+    <div class="notation-layout"><div class="notation-main">
+      <div class="notation-transport"><button data-do="play" class="primary">Play</button><button data-do="stop">Stop</button>
+        <label>Tempo<input data-field="bpm" type="number" min="20" max="300"></label>
+        <label class="notation-seek">Position<input type="range" data-field="seek" min="0" step=".01" value="0"></label>
+        <label class="notation-toggle"><input data-field="loop" type="checkbox"> Loop measure</label>
+        <label class="notation-toggle"><input data-field="countIn" type="checkbox"> Count-in</label>
+        <label>Master volume<input type="range" data-field="master" min="0" max="1" step=".01" value=".8"></label>
+        <button data-do="undo">Undo</button><button data-do="redo">Redo</button></div>
+      <div class="notation-views"><label>View<select data-field="view"><option value="page">Score</option><option value="linear">Linear</option><option value="roll">Piano roll</option><option value="data">Note data</option></select></label>
+        <label>Zoom<select data-field="zoom"><option>75</option><option selected>100</option><option>125</option><option>150</option></select></label></div>
+      <div class="notation-paper"><div class="score-title"></div><div class="score-surface" tabindex="0" aria-label="Score. Use A through G to enter notes."></div><div class="score-data" hidden></div></div>
+      <p class="notation-keys">Click a staff to place a note. A–G enters pitches, R enters a rest, Delete removes the selection.</p>
+    </div><aside class="notation-inspector">
+      <label>Score title<input data-field="title" maxlength="120"></label>
+      <div class="notation-pair"><label>Part<select data-field="part"></select></label><label>Voice<select data-field="voice">${[1,2,3,4,5,6,7,8].map(n=>'<option>'+n+'</option>').join('')}</select></label></div>
+      <details><summary>Part and mixer</summary>
+      <label>Part name<input data-field="partName" maxlength="60"></label>
+      <label>Clef<select data-field="clef">${['treble','bass','alto','tenor','percussion'].map(value=>'<option>'+value+'</option>').join('')}</select></label>
+      <div class="notation-pair"><label>Level<input type="range" data-field="gain" min="0" max="1" step=".01"></label><label>Pan<input type="range" data-field="pan" min="-1" max="1" step=".01"></label></div>
+      <label>Sounding transposition<input type="number" data-field="transpose" min="-48" max="48"></label>
+      <div class="notation-actions"><label class="notation-toggle"><input type="checkbox" data-field="mute"> Mute</label><label class="notation-toggle"><input type="checkbox" data-field="solo"> Solo</label></div>
+      <div class="notation-actions"><button data-do="add-part">Add part / staff</button><button data-do="add-piano">Add grand staff</button><button data-do="remove-part">Remove part</button></div></details>
+      <label>Measure<select data-field="measure"></select></label>
+      <div class="notation-pair"><label>Meter<select data-field="meter">${['2/4','3/4','4/4','5/4','6/8','7/8','9/8','12/8'].map(value=>'<option>'+value+'</option>').join('')}</select></label>
+        <label>Pickup (beats)<input type="number" data-field="pickup" min="0" value="0"></label></div>
+      <details><summary>Measure tempo and repeats</summary>
+        <label>Tempo change (0 inherits)<input data-field="tempoChange" type="number" min="0" max="300" step="1"></label>
+        <label class="notation-toggle"><input type="checkbox" data-field="repeatStart"> Start repeat</label>
+        <label>Ending bracket<select data-field="ending"><option value="0">None</option><option value="1">First ending</option><option value="2">Second ending</option></select></label>
+        <label>End repeat<select data-field="repeatEnd"><option value="0">Off</option><option value="2">Play twice</option><option value="3">Play three times</option><option value="4">Play four times</option></select></label>
+      </details><label>Key signature<select data-field="key">${['C♭','G♭','D♭','A♭','E♭','B♭','F','C','G','D','A','E','B','F♯','C♯'].map((label,i)=>`<option value="${i-7}">${label} major</option>`).join('')}</select></label>
+      <div class="notation-actions"><button data-do="add-measure">Insert measure</button><button data-do="remove-measure">Remove measure</button></div>
+      <h2>Note entry</h2>
+      <div class="notation-pair"><label>Duration<select data-field="value">${noteValues.map((value,i)=>`<option value="${value}">${durations[i]}</option>`).join('')}</select></label>
+      <label>Dots<select data-field="dots"><option>0</option><option>1</option><option>2</option></select></label></div>
+      <div class="notation-pair"><label>Pitch<select data-field="step">${[...'CDEFGAB'].map(step=>'<option>'+step+'</option>').join('')}</select></label><label>Octave<input data-field="octave" type="number" min="0" max="9" value="4"></label></div>
+      <div class="notation-pair"><label>Accidental<select data-field="alter"><option value="-2">Double flat</option><option value="-1">Flat</option><option value="0" selected>Natural</option><option value="1">Sharp</option><option value="2">Double sharp</option></select></label>
+      <label>Tuplet<select data-field="tuplet"><option value="0">None</option><option value="3">3 in 2</option><option value="5">5 in 4</option><option value="7">7 in 4</option></select></label></div>
+      <details><summary>Expression and text</summary>
+      <label>Lyrics<input data-field="lyric" maxlength="100"></label>
+      <label>Chord symbol<input data-field="chordSymbol" maxlength="40"></label>
+      <label>Dynamic<select data-field="dynamic"><option value="">None</option>${['pp','p','mp','mf','f','ff'].map(value=>'<option>'+value+'</option>').join('')}</select></label>
+      <label>Articulation<select data-field="articulation"><option value="">None</option><option value="staccato">Staccato</option><option value="accent">Accent</option><option value="tenuto">Tenuto</option></select></label>
+      </details><label>Velocity<input type="number" data-field="velocity" min="1" max="127" value="90"></label>
+      <div class="notation-actions"><button data-do="note" class="primary">Add note</button><button data-do="rest">Add rest</button>
+      <button data-do="chord">Add chord tone</button><button data-do="apply">Apply to selection</button><button data-do="tie">Toggle tie</button><button data-do="slur">Toggle slur</button><button data-do="remove">Delete selection</button>
+      <button data-do="copy-event">Copy event</button><button data-do="paste-event">Paste event</button>
+      <button data-do="pitch-up" aria-label="Raise selected pitch by one semitone">Pitch +</button>
+      <button data-do="pitch-down" aria-label="Lower selected pitch by one semitone">Pitch −</button></div>
+    </aside></div></section>`;
+  const field = name => root.querySelector('[data-field="'+name+'"]');
+  const button = name => root.querySelector('[data-do="'+name+'"]');
+  const surface = root.querySelector('.score-surface'), data = root.querySelector('.score-data');
+  const status = message => { root.querySelector('output').textContent = message; };
+  const abort = new AbortController();
+  const transport = new Transport();
+  let score = editableScore(), project = {id:identity(), revision:0}, records = [];
+  let partId = score.parts[0].id, selection = {measure:score.measures[0].id};
+  let past = [], future = [], busy = false, dirty = false, position = 0, activePlayback = new Set();
+  let saveTimer, clipboard;
+  function queueSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => save(false).catch(tellError), 450);
+  }
+  field('value').value = '4';
+  const current = () => score.measures.find(measure => measure.id === selection.measure) ?? score.measures[0];
+  const part = () => score.parts.find(item => item.id === partId) ?? score.parts[0];
+  const event = () => current().events.find(entry => entry.id === selection.event);
+  const pitch = () => event()?.pitches.find(note => note.id === selection.pitch) ?? event()?.pitches[0];
+  const tellError = error => status(error.message);
+  function stop(at = 0) {
+    transport.stop(at);
+    position = at;
+    field('seek').value = at;
+    button('play').textContent = 'Play';
+    for (const item of activePlayback) item.classList.remove('sounding');
+    activePlayback.clear();
+  }
+  function snapshot() { return {score:structuredClone(score), selection:{...selection}, partId, voice:field('voice').value}; }
+  function restore(state) {
+    ({score, selection, partId} = state);
+    field('voice').value = state.voice;
+  }
+  function change(edit) {
+    if (busy) return;
+    const previous = snapshot();
+    try {
+      edit();
+      cleanTies(score);
+      validateScore(score);
+      past.push(previous);
+      if (past.length > 80) past.shift();
+      future = [];
+      dirty = true;
+      stop();
+      refresh();
+      status('Unsaved changes');
+      queueSave();
+    } catch (error) {
+      restore(previous);
+      refresh();
+      tellError(error);
+    }
+  }
+  function history(from,to) {
+    if (!from.length || busy) return;
+    to.push(snapshot());
+    restore(from.pop());
+    dirty = true;
+    stop();
+    refresh();
+    status('Unsaved changes');
+    queueSave();
+  }
+  function showRecord(record) {
+    clearTimeout(saveTimer);
+    stop();
+    score = structuredClone(record.score);
+    project = {id:record.id,revision:record.revision};
+    partId = score.parts[0].id;
+    selection = {measure:score.measures[0].id};
+    past = [];
+    future = [];
+    dirty = !record.revision;
+    refresh();
+    status(dirty ? 'Unsaved score' : 'Saved on this device');
+  }
+  function replace(next) {
+    if (dirty && !window.confirm('Replace the open score and discard its unsaved changes?')) return;
+    showRecord({score:next,id:identity(),revision:0});
+  }
+  function refresh() {
+    partId = part().id;
+    selection.measure = current().id;
+    root.querySelector('.score-title').textContent = score.metadata.title || 'Untitled score';
+    field('title').value = score.metadata.title;
+    field('bpm').value = score.bpm;
+    field('key').value = score.key;
+    field('part').replaceChildren(...score.parts.map(item => option(item.id,item.name)));
+    field('part').value = partId;
+    field('measure').replaceChildren(...score.measures.map((item,index) => option(item.id,'Measure '+(index+1))));
+    field('measure').value = current().id;
+    const meter = current().beats+'/'+current().unit;
+    if (![...field('meter').options].some(item=>item.value === meter)) field('meter').add(option(meter,meter));
+    field('meter').value = meter;
+    field('tempoChange').value = current().tempo ?? 0;
+    field('repeatStart').checked = Boolean(current().repeatStart);
+    field('ending').value = current().ending ?? 0;
+    field('repeatEnd').value = current().repeatEnd ?? 0;
+    field('pickup').max = current().beats;
+    field('pickup').value = current().pickup ? current().pickup.numerator * current().unit / current().pickup.denominator : 0;
+    field('partName').value = part().name;
+    for (const name of ['clef','gain','pan','transpose']) field(name).value = part()[name];
+    for (const name of ['mute','solo']) field(name).checked = part()[name];
+    if (event()) {
+      for (const name of ['value','dots','velocity']) field(name).value = event()[name];
+      field('tuplet').value = event().tuplet?.actual ?? 0;
+    }
+    for (const name of ['lyric','chordSymbol','dynamic','articulation']) field(name).value = event()?.[name] ?? '';
+    if (pitch()) for (const name of ['step','octave','alter']) field(name).value = pitch()[name];
+    field('seek').max = compileScore(score).length;
+    button('undo').disabled = !past.length;
+    button('redo').disabled = !future.length;
+    for (const name of ['remove','apply','tie','slur','chord','copy-event']) button(name).disabled = !event();
+    button('paste-event').disabled = !clipboard;
+    for (const name of ['pitch-up','pitch-down']) button(name).disabled = !pitch();
+    button('remove-part').disabled = score.parts.length < 2;
+    button('remove-measure').disabled = score.measures.length < 2;
+    redraw();
+  }
+  function redraw() {
+    const view = field('view').value;
+    surface.hidden = view === 'data' || view === 'roll';
+    data.hidden = !surface.hidden;
+    drawScore(surface,score,selection,partId,+field('voice').value,view === 'linear');
+    surface.style.setProperty('--score-zoom',field('zoom').value/100);
+    data.replaceChildren();
+    if (view === 'roll') {
+      const timeline = compileScore(score);
+      const notes = score.measures.flatMap((measure,index)=>measure.events.filter(entry=>entry.partId===partId).flatMap(entry=>
+        entry.pitches.map(head=>({head,entry,measure,index,midi:midiPitch(head)}))));
+      const low = Math.min(60,...notes.map(note=>note.midi));
+      const high = Math.max(72,...notes.map(note=>note.midi));
+      const grid = document.createElement('div');
+      grid.className = 'score-roll';
+      grid.style.height = (high-low+1)*16+'px';
+      for(const {head,entry,measure,midi} of notes) {
+        const cursor = timeline.cursors.find(item=>item.id===entry.id);
+        if(!cursor) continue;
+        const item=document.createElement('button');
+        item.type='button';
+        Object.assign(item.dataset,{event:entry.id,measure:measure.id,part:entry.partId,voice:String(entry.voice),head:head.id});
+        item.style.left=100*cursor.at/timeline.length+'%';
+        item.style.width=100*(cursor.end-cursor.at)/timeline.length+'%';
+        item.style.top=(high-midi)*16+'px';
+        item.setAttribute('aria-label',pitchLabel(head));
+        item.setAttribute('aria-pressed',String(selection.pitch===head.id));
+        item.textContent=pitchLabel(head);
+        grid.append(item);
+      }
+      data.append(grid);
+    }
+    if (view === 'data') {
+      for (const [index,measure] of score.measures.entries()) for (const entry of measure.events) {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.dataset.event = entry.id;
+        item.dataset.measure = measure.id;
+        item.dataset.part = entry.partId;
+        item.dataset.voice = entry.voice;
+        item.setAttribute('aria-pressed', String(selection.event === entry.id));
+        item.textContent = 'Measure '+(index+1)+' · '+score.parts.find(part=>part.id===entry.partId).name+' · '+
+          (entry.pitches.map(pitchLabel).join(' / ') || 'Rest')+' · '+durations[noteValues.indexOf(entry.value)]+' · Velocity '+entry.velocity;
+        data.append(item);
+      }
+    }
+  }
+  function readPitch() {
+    return {step:field('step').value, octave:+field('octave').value, alter:+field('alter').value};
+  }
+  function readRhythm() {
+    const actual = +field('tuplet').value;
+    return {value:+field('value').value,dots:+field('dots').value,velocity:+field('velocity').value,
+      tuplet:actual ? {actual,normal:actual===3?2:4} : null};
+  }
+  function add(pitched) {
+    change(() => {
+      const head = pitched && {id:identity(),...pitched};
+      const entry = {id:identity(),partId,voice:+field('voice').value,pitches:head?[head]:[],...readRhythm()};
+      const entries = current().events;
+      const after = event();
+      if(after) entries.splice(entries.indexOf(after)+1,0,entry);
+      else entries.push(entry);
+      selection.event = entry.id;
+      selection.pitch = head?.id;
+    });
+  }
+  function select(target) {
+    partId = target.dataset.part;
+    selection = {measure:target.dataset.measure,event:target.dataset.event,pitch:target.querySelector('[data-pitch]')?.dataset.pitch};
+    field('voice').value = target.dataset.voice ?? field('voice').value;
+  }
+  async function library() {
+    records = await listProjects();
+    if (abort.signal.aborted) return;
+    const value = field('library').value;
+    field('library').replaceChildren(option('','Choose a score'),...records.map(record=>option(record.id,record.score.metadata.title || 'Untitled score')));
+    field('library').value = records.some(item=>item.id===project.id) ? project.id : value;
+  }
+  async function save(copy) {
+    if (busy) return;
+    clearTimeout(saveTimer);
+    busy = true;
+    if(!abort.signal.aborted) status('Saving…');
+    try {
+      const next = copy ? {id:identity(),revision:0} : project;
+      const result = await saveProject(next.id,next.revision,structuredClone(score));
+      project = {id:result.id, revision:result.revision};
+      dirty = false;
+      if(!abort.signal.aborted) {
+        status('Saved on this device');
+        await library();
+      }
+    } finally { busy = false; }
+  }
+  function download() {
+    const file = nativeScore.export(score);
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = (score.metadata.title.trim() || 'score') + '.motifetti';
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  function playback(at,running,timeline) {
+    position=at;
+    field('seek').value=at;
+    button('play').textContent=running?'Pause':'Play';
+    const ids=new Set(timeline.cursors.filter(item=>item.at<=at && item.end>at).map(item=>item.id));
+    for(const item of activePlayback) if(!ids.has(item.dataset.event)) {
+      item.classList.remove('sounding');
+      activePlayback.delete(item);
+    }
+    for(const item of surface.querySelectorAll('[data-event]')) if(running && ids.has(item.dataset.event)) {
+      item.classList.add('sounding');
+      activePlayback.add(item);
+    }
+  }
+  function shiftPitch(semitones) {
+    change(()=>{
+      const head=pitch();
+      if(!head) return;
+      const midi=midiPitch(head)+semitones;
+      const spelling=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'][(midi%12+12)%12];
+      Object.assign(head,{step:spelling[0],alter:spelling.includes('♯')?1:spelling.includes('♭')?-1:0,octave:Math.floor(midi/12)-1});
+    });
+  }
+  const actions = {
+    'pitch-up':()=>shiftPitch(1),
+    'pitch-down':()=>shiftPitch(-1),
+    'copy-event':()=>{
+      if(!event()) return;
+      clipboard=structuredClone(event());
+      delete clipboard.slurTo;
+      for(const head of clipboard.pitches) delete head.tie;
+      button('paste-event').disabled=false;
+      status('Event copied');
+    },
+    'paste-event':()=>change(()=>{
+      if(!clipboard) return;
+      const entry=structuredClone(clipboard);
+      Object.assign(entry,{id:identity(),partId,voice:+field('voice').value});
+      for(const head of entry.pitches) head.id=identity();
+      const after=event();
+      const entries=current().events;
+      entries.splice(after?entries.indexOf(after)+1:entries.length,0,entry);
+      selection.event=entry.id;
+      selection.pitch=entry.pitches[0]?.id;
+    }),
+    new:()=>replace(editableScore()),
+    demo:()=>replace(demoScore()),
+    undo:()=>history(past,future),
+    redo:()=>history(future,past),
+    note:()=>add(readPitch()),
+    rest:()=>add(null),
+    chord:()=>change(()=>{
+      if (!event()) return;
+      const head={id:identity(),...readPitch()};
+      if (event().pitches.some(item=>pitchLabel(item)===pitchLabel(head))) throw new Error('That pitch is already in the chord.');
+      event().pitches.push(head);
+      selection.pitch=head.id;
+    }),
+    apply:()=>change(()=>{
+      if (!event()) return;
+      Object.assign(event(),readRhythm());
+      for (const name of ['lyric','chordSymbol','dynamic','articulation']) event()[name]=field(name).value;
+      if(pitch()) Object.assign(pitch(),readPitch());
+    }),
+    tie:()=>change(()=>{
+      if (!pitch()) throw new Error('Select a notehead to tie.');
+      if(pitch().tie) delete pitch().tie;
+      else {
+        const target=nextEvent(score,current(),event())?.pitches.find(item=>pitchLabel(item)===pitchLabel(pitch()));
+        if(!target) throw new Error('Enter an adjacent note of the same pitch before adding a tie.');
+        pitch().tie=target.id;
+      }
+    }),
+    slur:()=>change(()=>{
+      const selected=event();
+      if(!selected?.pitches.length) throw new Error('Select a note to slur.');
+      if(selected.slurTo) {
+        delete selected.slurTo;
+        return;
+      }
+      const next=nextEvent(score,current(),selected);
+      if(!next?.pitches.length) throw new Error('Enter the next note before adding a slur.');
+      selected.slurTo=next.id;
+    }),
+    remove:()=>change(()=>{
+      if (!event()) return;
+      if (event().pitches.length>1 && pitch()) event().pitches=event().pitches.filter(item=>item!==pitch());
+      else current().events=current().events.filter(item=>item!==event());
+      delete selection.pitch;
+      if(!event()) delete selection.event;
+    }),
+    'add-part':()=>change(()=>{
+      const item=makePart('Part '+(score.parts.length+1));
+      score.parts.push(item);
+      partId=item.id;
+      selection={measure:current().id};
+    }),
+    'add-piano':()=>change(()=>{
+      const upper=makePart('Piano','treble');
+      const lower=makePart('Piano · lower','bass');
+      lower.grandStaffOf=upper.id;
+      score.parts.push(upper,lower);
+      partId=upper.id;
+      selection={measure:current().id};
+    }),
+    'remove-part':()=>change(()=>{
+      if(score.parts.length<2) return;
+      score.parts=score.parts.filter(item=>item.id!==partId);
+      for(const item of score.parts) if(item.grandStaffOf===partId) delete item.grandStaffOf;
+      for(const measure of score.measures) measure.events=measure.events.filter(entry=>entry.partId!==partId);
+      partId=score.parts[0].id;
+      selection={measure:current().id};
+    }),
+    'add-measure':()=>change(()=>{
+      const item=makeMeasure(current().beats,current().unit);
+      score.measures.splice(score.measures.indexOf(current())+1,0,item);
+      selection={measure:item.id};
+    }),
+    'remove-measure':()=>change(()=>{
+      if(score.measures.length<2) return;
+      score.measures.splice(score.measures.indexOf(current()),1);
+      selection={measure:score.measures[0].id};
+    }),
+    save:()=>save(false),
+    duplicate:()=>save(true),
+    export:download,
+    import:()=>field('file').click(),
+    open:()=>{
+      const record=records.find(item=>item.id===field('library').value);
+      if(record && (!dirty || window.confirm('Open this score and discard unsaved changes?'))) showRecord(record);
+    },
+    'delete-project':async()=>{
+      if(!project.revision || !window.confirm('Delete this score from the local library?')) return;
+      await deleteProject(project.id,project.revision);
+      project={id:identity(),revision:0};
+      dirty=true;
+      status('Deleted from library. The open score is still available.');
+      await library();
+    },
+    print:()=>{
+      const view=field('view').value;
+      field('view').value='page';
+      redraw();
+      window.print();
+      field('view').value=view;
+      redraw();
+    },
+    stop:()=>stop(),
+    play:async()=>{
+      if(transport.running) {stop(transport.position);return;}
+      const timeline=compileScore(score);
+      const loop=field('loop').checked;
+      const index=score.measures.indexOf(current());
+      const start=loop ? timeline.starts[index] : position>=timeline.length ? 0 : position;
+      const end=loop ? timeline.ends[index] : timeline.length;
+      const measure=score.measures[index];
+      const countIn=field('countIn').checked ? {
+        beats:measure.beats, interval:240/(measure.unit*(measure.tempo ?? score.bpm))
+      } : null;
+      transport.volume=+field('master').value;
+      await transport.play(timeline,start,end,loop,(at,running)=>playback(at,running,timeline),countIn);
+    }
+  };
+  root.querySelector('.notation').addEventListener('click', async e=>{
+    const action=e.target.closest('[data-do]')?.dataset.do;
+    if(action) {
+      if (busy) return;
+      try { await actions[action](); } catch(error) { if(!abort.signal.aborted) tellError(error); }
+      return;
+    }
+    const target=e.target.closest('[data-event]');
+    if(target) {
+      select(target);
+      selection.pitch=e.target.closest('[data-pitch]')?.dataset.pitch ?? target.dataset.head ?? selection.pitch;
+      refresh();
+      if(surface.contains(target) || target.namespaceURI==='http://www.w3.org/2000/svg') surface.focus({preventScroll:true});
+      return;
+    }
+    const slot=e.target.closest('.score-slot');
+    if(slot && !busy) {
+      select(slot);
+      const point=new DOMPoint(e.clientX,e.clientY).matrixTransform(slot.ownerSVGElement.getScreenCTM().inverse());
+      const base={treble:30,bass:18,alto:24,tenor:22,percussion:30}[part().clef];
+      const note=pitchAt(Math.max(0,Math.min(69,base+Math.round((+slot.dataset.top+36-point.y)/4.5))));
+      const order=score.key<0?'BEADGCF':'FCGDAEB';
+      if(order.slice(0,Math.abs(score.key)).includes(note.step)) note.alter=Math.sign(score.key);
+      add(note);
+      surface.focus({preventScroll:true});
+    }
+  },{signal:abort.signal});
+  for(const name of ['part','measure','voice']) field(name).onchange=()=>{
+    partId=field('part').value;
+    selection={measure:field('measure').value};
+    refresh();
+  };
+  for(const name of ['view','zoom']) field(name).onchange=redraw;
+  field('master').oninput=()=>{transport.volume=+field('master').value;};
+  field('seek').oninput=()=>stop(+field('seek').value);
+  field('title').onchange=()=>change(()=>{score.metadata.title=field('title').value.trim();});
+  for(const name of ['bpm','key']) field(name).onchange=()=>change(()=>{score[name]=+field(name).value;});
+  field('meter').onchange=()=>change(()=>{
+    [current().beats,current().unit]=field('meter').value.split('/').map(Number);
+  });
+  field('tempoChange').onchange=()=>change(()=>{current().tempo=+field('tempoChange').value || null;});
+  field('repeatStart').onchange=()=>change(()=>{current().repeatStart=field('repeatStart').checked;});
+  field('ending').onchange=()=>change(()=>{current().ending=+field('ending').value || null;});
+  field('repeatEnd').onchange=()=>change(()=>{current().repeatEnd=+field('repeatEnd').value || null;});
+  field('pickup').onchange=()=>change(()=>{ current().pickup=+field('pickup').value ? duration(+field('pickup').value,current().unit) : null; });
+  field('partName').onchange=()=>change(()=>{part().name=field('partName').value.trim() || 'Part';});
+  for(const name of ['clef','gain','pan','transpose','mute','solo']) field(name).onchange=()=>change(()=>{
+    const control=field(name);
+    part()[name]=control.type==='checkbox'?control.checked:name==='clef'?control.value:+control.value;
+  });
+  field('file').onchange=async()=>{
+    const file=field('file').files[0];
+    if(!file) return;
+    try { const loaded=await nativeScore.import(file); if(!abort.signal.aborted) replace(loaded); }
+    catch(error) { if(!abort.signal.aborted) tellError(error); }
+    field('file').value='';
+  };
+  surface.onkeydown=e=>{
+    if(e.metaKey || e.ctrlKey) {
+      if(e.key.toLowerCase()==='c' && event()) { e.preventDefault(); actions['copy-event'](); }
+      if(e.key.toLowerCase()==='v' && clipboard) { e.preventDefault(); actions['paste-event'](); }
+      if(e.key.toLowerCase()==='z') { e.preventDefault(); e.shiftKey?actions.redo():actions.undo(); }
+      return;
+    }
+    if(e.altKey || e.repeat) return;
+    if(/^[a-g]$/i.test(e.key)) { e.preventDefault(); add({...readPitch(),step:e.key.toUpperCase()}); }
+    if(e.key.toLowerCase()==='r') { e.preventDefault(); add(null); }
+    if(e.key==='Backspace' || e.key==='Delete') { e.preventDefault(); actions.remove(); }
+    if(e.key==='Escape') { selection={measure:current().id}; refresh(); }
+  };
+  const beforeUnload=e=>{ if(dirty) {e.preventDefault();e.returnValue='';} };
+  window.addEventListener('beforeunload',beforeUnload,{signal:abort.signal});
+  refresh();
+  library().catch(error=>{ if(!abort.signal.aborted) tellError(error); });
+  return ()=>{
+    abort.abort();
+    transport.stop();
+    clearTimeout(saveTimer);
+    if(dirty && !busy) save(false).catch(() => {});
+  };
+}

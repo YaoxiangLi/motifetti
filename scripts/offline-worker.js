@@ -22,7 +22,9 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
-  const url = event.request.url;
+  const requestUrl = new URL(event.request.url);
+  requestUrl.hash = '';
+  const url = requestUrl.href;
   const home = url === self.registration.scope || url === shell;
   if (!home && !files.has(url)) return;
   event.respondWith((async () => {

@@ -2,13 +2,13 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
-import { readFile, mkdir, writeFile, mkdtemp, rm } from 'node:fs/promises';
+import { readFile, mkdir } from 'node:fs/promises';
 import { resolve, extname, sep, join } from 'node:path';
-import { tmpdir } from 'node:os';
-import { chromium } from 'playwright';
-import { testTuner } from './tuner.mjs';
+import { chromium, firefox, webkit } from 'playwright';
+import { testTuner, installTestMicrophone } from './tuner.mjs';
 const root = resolve('dist');
 const prefix = '/motifetti/';
+const engine = {chromium, firefox, webkit}[process.env.MOTIFETTI_BROWSER ?? 'chromium'];
 const types = {
   '.html': 'text/html',
   '.js': 'text/javascript',
@@ -34,50 +34,28 @@ const server = createServer(async (req, res) => {
     res.writeHead(404).end();
   }
 });
-function guitarA() {
-  const rate = 48000;
-  const samples = rate * 3;
-  const wav = Buffer.alloc(44 + samples * 2);
-  wav.write('RIFF');
-  wav.writeUInt32LE(wav.length - 8, 4);
-  wav.write('WAVEfmt ', 8);
-  wav.writeUInt32LE(16, 16);
-  wav.writeUInt16LE(1, 20);
-  wav.writeUInt16LE(1, 22);
-  wav.writeUInt32LE(rate, 24);
-  wav.writeUInt32LE(rate * 2, 28);
-  wav.writeUInt16LE(2, 32);
-  wav.writeUInt16LE(16, 34);
-  wav.write('data', 36);
-  wav.writeUInt32LE(samples * 2, 40);
-  for (let i = 0; i < samples; i++) wav.writeInt16LE(Math.round(12000 * Math.sin(2 * Math.PI * 110 * i / rate)), 44 + i * 2);
-  return wav;
-}
-const tmp = await mkdtemp(join(tmpdir(), 'motifetti-test-'));
 let browser;
 try {
-  const fixture = join(tmp, 'A2.wav');
-  await writeFile(fixture, guitarA());
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const origin = 'http://127.0.0.1:' + server.address().port;
-  browser = await chromium.launch({
-    args: ['--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + fixture]
-  });
+  browser = await engine.launch(engine === firefox ? {
+    firefoxUserPrefs: {'media.autoplay.default':0,'media.autoplay.block-webaudio':false}
+  } : {});
   const context = await browser.newContext({
     viewport: {
       width: 1360,
       height: 900
-    },
-    permissions: ['microphone']
+    }
   });
+  await installTestMicrophone(context);
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('response', r => {
     if (r.status() >= 400) errors.push(r.status() + ' ' + r.url());
   });
-  const screenshots = 'test-results/screenshots';
+  const screenshots = engine === chromium ? 'test-results/screenshots' : 'test-results/' + engine.name();
   await mkdir(screenshots, {
     recursive: true
   });
@@ -121,19 +99,25 @@ try {
     assert.equal(render.hits.length, render.expected.length);
     render.hits.forEach((hit, index) => assert.ok(Math.abs(hit - render.expected[index]) < .005));
   }
-  const offline = await browser.newContext({permissions: ['microphone']});
+  const offline = await browser.newContext();
   try {
+    await installTestMicrophone(offline);
     const cachedPage = await offline.newPage();
     await cachedPage.goto(origin + prefix);
     await cachedPage.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
     await offline.setOffline(true);
-    await cachedPage.goto(origin + prefix + '#metronome');
-    await cachedPage.reload();
-    await cachedPage.locator('#m-bpm').waitFor();
-    await cachedPage.getByRole('navigation').getByText('Guitar Tuner').click();
-    await cachedPage.locator('[data-start]').waitFor();
-    await cachedPage.locator('[data-start]').click();
-    await cachedPage.waitForFunction(() => document.querySelector('[data-note]')?.textContent === 'A2');
+    await cachedPage.close();
+    const reopened = await offline.newPage();
+    await reopened.goto(origin + prefix + '#metronome');
+    await reopened.locator('#m-bpm').waitFor();
+    await reopened.getByRole('navigation').getByText('Guitar Tuner').click();
+    await reopened.locator('[data-start]').waitFor();
+    await reopened.locator('[data-start]').click();
+    try {
+      await reopened.waitForFunction(() => document.querySelector('[data-note]')?.textContent === 'A2', undefined, {timeout:6000});
+    } catch (error) {
+      throw new Error('Offline tuner: '+await reopened.locator('[data-status]').textContent(), {cause:error});
+    }
   } finally {
     await offline.close();
   }
@@ -210,22 +194,49 @@ try {
   await page.getByText(/Microphone access was denied/i).waitFor();
   for (const [width, height] of [[320,568], [390,844], [844,390], [768,1024], [1024,768], [1440,900]]) {
     await page.setViewportSize({width, height});
-    for (const route of ['home','metronome','tuner']) {
+    for (const route of ['home','metronome','tuner','notation']) {
       await page.locator('nav [href="#' + route + '"]').click();
-      await page.locator({home:'.cards', metronome:'.m-dial', tuner:'.tn-screen'}[route]).waitFor();
+      await page.locator({home:'.cards', metronome:'.m-dial', tuner:'.tn-screen', notation:'.score-surface'}[route]).waitFor();
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
         route + ' overflows at ' + width + 'px');
       await screenshot(route + '-' + width);
     }
   }
   assert.deepEqual(errors, []);
+  const scorePage = await context.newPage();
+  await scorePage.goto(origin + prefix + '#notation');
+  await scorePage.locator('.score-surface').focus();
+  await scorePage.keyboard.press('G');
+  await scorePage.locator('.score-event').waitFor();
+  await scorePage.getByRole('button',{name:'Undo', exact:true}).click();
+  assert.equal(await scorePage.locator('.score-event').count(), 0);
+  scorePage.once('dialog', dialog=>dialog.accept());
+  await scorePage.getByRole('button',{name:'Open example'}).click();
+  await scorePage.locator('.score-title').getByText('First light').waitFor();
+  assert.equal(await scorePage.locator('.score-event').count(), 7);
+  await scorePage.getByRole('button',{name:'Save',exact:true}).click();
+  await scorePage.getByText('Saved on this device').waitFor();
+  await scorePage.reload();
+  await scorePage.locator('[data-field=library]').selectOption({label:'First light'});
+  await scorePage.getByRole('button',{name:'Open',exact:true}).click();
+  await scorePage.getByRole('button',{name:'Play',exact:true}).click();
+  await scorePage.locator('.score-event.sounding').first().waitFor();
+  await scorePage.getByRole('button',{name:'Stop',exact:true}).click();
+  await scorePage.locator('[data-field=view]').selectOption('roll');
+  assert.equal(await scorePage.locator('.score-roll button').count(), 8);
+  await scorePage.locator('[data-field=view]').selectOption('page');
+  await scorePage.evaluate(()=>document.fonts.ready);
+  assert.ok(await scorePage.evaluate(()=>document.fonts.check('36px Bravura', '\uE050')));
+  await scorePage.screenshot({path:join(screenshots,'notation-example.png'),fullPage:true});
+  if (engine === chromium) {
+    const printed = await scorePage.pdf({format:'A4',path:'test-results/sheet-music-a4.pdf'});
+    assert.equal(printed.subarray(0,4).toString(),'%PDF');
+    await scorePage.pdf({format:'Letter',path:'test-results/sheet-music-letter.pdf'});
+  }
+  await scorePage.close();
   await testTuner(browser, origin + prefix);
-  console.log('Production subpath, navigation, metronome, practice, persistence, live tuner pipeline, denial and mobile layout passed.');
+  console.log('Production subpath, offline tools, metronome, synthetic input and tuner permissions, notation entry and persistence, playback, print and responsive layout passed.');
 } finally {
   await browser?.close();
   server.close();
-  await rm(tmp, {
-    recursive: true,
-    force: true
-  });
 }

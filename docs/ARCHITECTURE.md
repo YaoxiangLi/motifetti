@@ -10,4 +10,4 @@ The score foundation in `src/music/model` versions each document and represents 
 
 The format registry in `src/formats` detects registered importers using their file probes and lists exporters. No adapters ship in V1. Each future adapter will map between its source structure and the canonical score, returning feature-level diagnostics, source extensions and a loss report before export.
 
-Vanilla modules keep V1 free of runtime package dependencies. Vite packages local assets and the pitch worker. Playwright exercises the production application. PWA work in V1.1 will precache versioned build assets only.
+Vanilla modules keep V1 free of runtime package dependencies. Vite packages local assets and the pitch worker. Playwright exercises the production application. The service worker precaches versioned build assets. The notation preview is bundled into the same offline release. The canonical score, engraving, project storage and audio timeline live in separate modules.

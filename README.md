@@ -72,3 +72,7 @@ npm run build:static
 ```
 
 Serve that directory over HTTPS or localhost.
+
+### Sheet Music development preview
+
+Open **Sheet Music** to start a score or choose **Open example** for a pickup, dotted note, cross-bar tie and chord. Use the right-hand note-entry controls, click a staff position, or focus the score and press A–G. The score, linear, piano-roll and note-data views share selection and edits through the inspector. Use **Save** or **Download** to keep a portable native project file. Print uses the score view. The renderer draws the score in SVG and uses its bundled Bravura font for music symbols.

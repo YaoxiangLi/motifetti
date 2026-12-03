@@ -1,6 +1,6 @@
 # Third-party notices
 
-Motifetti's two tools run with native browser APIs. The geometric illustrations are original application artwork. Typography uses device fonts. The click sounds and string references are synthesized with Web Audio.
+Motifetti's tools run with native browser APIs. The geometric illustrations are original application artwork. Typography uses device fonts. The click sounds and string references are synthesized with Web Audio.
 
 | Direct development tool | Version | License | Use |
 |---|---|---|---|
@@ -9,4 +9,4 @@ Motifetti's two tools run with native browser APIs. The geometric illustrations 
 
 The npm lockfile records exact transitive versions, integrity hashes and licenses, including platform-specific optional packages. The build tools include Rolldown (MIT), Lightning CSS (MPL-2.0) and PostCSS (MIT). Their package distributions carry the full license notices. Chromium is downloaded separately for browser testing.
 
-The product includes no third-party recordings, score fonts, notation SDKs or format adapters.
+The sheet-music renderer uses Bravura from Steinberg Media Technologies, pinned to commit 37b194378b710cc40e406ab6c4b07608bb9548ae. Bravura ships under SIL Open Font License 1.1. The original license is included in the release. [Bravura source](https://github.com/steinbergmedia/bravura/tree/37b194378b710cc40e406ab6c4b07608bb9548ae) · [Font license](../public/licenses/Bravura-OFL.txt)

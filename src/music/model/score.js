@@ -24,3 +24,143 @@ export function newScore(title = '') {
     sourceExtensions: {}
   };
 }
+
+export const pitchSteps = 'CDEFGAB';
+export const noteValues = [1, 2, 4, 8, 16, 32, 64];
+
+export function addTime(a, b) {
+  return duration(a.numerator * b.denominator + b.numerator * a.denominator, a.denominator * b.denominator);
+}
+
+export function compareTime(a, b) {
+  const left = a.numerator * b.denominator;
+  const right = b.numerator * a.denominator;
+  if (!Number.isSafeInteger(left) || !Number.isSafeInteger(right)) throw new RangeError('Score time exceeds the supported precision.');
+  return Math.sign(left - right);
+}
+
+export const timeNumber = value => value.numerator / value.denominator;
+
+export function eventDuration({value, dots, tuplet = null}) {
+  const scale = 2 ** dots;
+  return duration((2 * scale - 1) * (tuplet?.normal ?? 1), scale * value * (tuplet?.actual ?? 1));
+}
+
+export const pitchLabel = ({step, alter, octave}) => step + ({'-2':'𝄫','-1':'♭',0:'',1:'♯',2:'𝄪'}[alter]) + octave;
+export const midiPitch = ({step, alter, octave}) => 12 * (octave + 1) + [0, 2, 4, 5, 7, 9, 11][pitchSteps.indexOf(step)] + alter;
+export const staffPitch = ({step, octave}) => octave * 7 + pitchSteps.indexOf(step);
+export const pitchAt = position => ({step: pitchSteps[(position % 7 + 7) % 7], alter: 0, octave: Math.floor(position / 7)});
+
+export function makeMeasure(beats = 4, unit = 4) {
+  return {id: crypto.randomUUID(), beats, unit, pickup: null, events: []};
+}
+
+export function makePart(name = 'Piano', clef = 'treble') {
+  return {id: crypto.randomUUID(), name, clef, transpose: 0, gain: .7, pan: 0, mute: false, solo: false};
+}
+
+export function editableScore(title = 'Untitled score') {
+  return {...newScore(title), schemaVersion: 2, parts: [makePart()], measures: [makeMeasure()], bpm: 96, key: 0};
+}
+
+export const measureSpan = measure => measure.pickup ?? duration(measure.beats, measure.unit);
+export const voiceEvents = (measure, partId, voice) => measure.events.filter(event => event.partId === partId && event.voice === voice);
+
+export function eventAt(measure, event) {
+  let offset = duration(0, 1);
+  for (const entry of voiceEvents(measure, event.partId, event.voice)) {
+    if (entry.id === event.id) break;
+    offset = addTime(offset, eventDuration(entry));
+  }
+  return offset;
+}
+
+export function nextEvent(score, measure, event) {
+  const events = voiceEvents(measure, event.partId, event.voice);
+  const next = events[events.indexOf(event) + 1];
+  if (next) return next;
+  if (compareTime(addTime(eventAt(measure, event), eventDuration(event)), measureSpan(measure))) return undefined;
+  const following = score.measures[score.measures.indexOf(measure) + 1];
+  return following && voiceEvents(following, event.partId, event.voice)[0];
+}
+
+export function cleanTies(score) {
+  for (const measure of score.measures) for (const event of measure.events) {
+    if (!event.slurTo && !event.pitches.some(pitch => pitch.tie)) continue;
+    const next = nextEvent(score, measure, event);
+    if (event.slurTo && next?.id !== event.slurTo) delete event.slurTo;
+    for (const pitch of event.pitches) {
+      if (!next?.pitches.some(target => target.id === pitch.tie && pitchLabel(target) === pitchLabel(pitch))) delete pitch.tie;
+    }
+  }
+}
+
+export function validateScore(score) {
+  function check(condition, message) {
+    if (!condition) throw new Error(message);
+  }
+  const integer = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
+  const ids = new Set();
+  function unique(id) {
+    check(typeof id === 'string' && !!id && !ids.has(id), 'Score identities must be unique.');
+    ids.add(id);
+  }
+  check(score?.schemaVersion === 2 && typeof score.metadata?.title === 'string', 'Unsupported score format.');
+  check(integer(score.bpm, 20, 300) && integer(score.key, -7, 7), 'Invalid tempo or key.');
+  check(Array.isArray(score.parts) && score.parts.length && Array.isArray(score.measures) && score.measures.length, 'A score needs parts and measures.');
+  for (const part of score.parts) {
+    unique(part.id);
+    check(typeof part.name === 'string' && ['treble','bass','alto','tenor','percussion'].includes(part.clef) &&
+      integer(part.transpose, -48, 48) && part.gain >= 0 && part.gain <= 1 && part.pan >= -1 && part.pan <= 1, 'Invalid part settings.');
+  }
+  const parts = new Set(score.parts.map(part => part.id));
+  for (const measure of score.measures) {
+    unique(measure.id);
+    check(integer(measure.beats, 1, 32) && noteValues.includes(measure.unit), 'Invalid time signature.');
+    if (measure.tempo != null) check(integer(measure.tempo, 20, 300), 'Invalid measure tempo.');
+    if (measure.ending != null) check([1, 2].includes(measure.ending), 'Invalid repeat ending.');
+    if (measure.repeatEnd != null) check(integer(measure.repeatEnd, 2, 8), 'Invalid repeat count.');
+    const capacity = duration(measure.beats, measure.unit);
+    if (measure.pickup) {
+      const span = duration(measure.pickup.numerator, measure.pickup.denominator);
+      check(span.numerator > 0 && compareTime(span, capacity) <= 0, 'Invalid pickup length.');
+    }
+    const offsets = new Map();
+    for (const event of measure.events) {
+      unique(event.id);
+      check(parts.has(event.partId) && integer(event.voice, 1, 8) && noteValues.includes(event.value) &&
+        integer(event.dots, 0, 2) && integer(event.velocity, 1, 127), 'Invalid score event.');
+      if (event.tuplet) check(integer(event.tuplet.actual, 2, 16) && integer(event.tuplet.normal, 1, 16), 'Invalid tuplet ratio.');
+      const key = event.partId + ':' + event.voice;
+      const end = addTime(offsets.get(key) ?? duration(0, 1), eventDuration(event));
+      check(compareTime(end, measureSpan(measure)) <= 0, 'These notes exceed the measure length.');
+      offsets.set(key, end);
+      const next = (event.slurTo || event.pitches.some(pitch => pitch.tie)) && nextEvent(score, measure, event);
+      if (event.slurTo) check(event.pitches.length && next?.pitches.length && next.id === event.slurTo, 'A slur must connect adjacent sounded events.');
+      for (const pitch of event.pitches) {
+        unique(pitch.id);
+        check(typeof pitch.step === 'string' && pitch.step.length === 1 && pitchSteps.includes(pitch.step) &&
+          integer(pitch.octave, 0, 9) && integer(pitch.alter, -2, 2), 'Invalid pitch.');
+        if (pitch.tie) check(next?.pitches.some(target => target.id === pitch.tie && pitchLabel(target) === pitchLabel(pitch)), 'A tie must connect adjacent notes of the same pitch.');
+      }
+    }
+  }
+  return score;
+}
+
+export function demoScore() {
+  const score = editableScore('First light');
+  const pitch = (step, octave) => ({id: crypto.randomUUID(), step, octave, alter: 0});
+  const event = (value, dots, ...pitches) => ({id: crypto.randomUUID(), partId: score.parts[0].id, voice: 1, value, dots, pitches, velocity: 90});
+  const pickup = score.measures[0];
+  pickup.pickup = duration(1, 4);
+  pickup.events.push(event(4, 0, pitch('G', 4)));
+  const middle = makeMeasure();
+  const last = makeMeasure();
+  const start = pitch('E', 5), end = pitch('E', 5);
+  start.tie = end.id;
+  middle.events.push(event(4, 1, pitch('C', 5)), event(8, 0, pitch('D', 5)), event(2, 0, start));
+  last.events.push(event(4, 0, end), event(4, 0), event(2, 0, pitch('C', 4), pitch('E', 4), pitch('G', 4)));
+  score.measures.push(middle, last);
+  return validateScore(score);
+}

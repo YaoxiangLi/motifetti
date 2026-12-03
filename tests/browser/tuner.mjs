@@ -1,19 +1,30 @@
 import assert from 'node:assert/strict';
 
-// The caller launches Chromium with a WAV-backed capture device.
-export async function testTuner(browser, url) {
-  const page = await browser.newPage({
-    permissions: ['microphone']
+// Feed the real analyser a predictable stream without requiring a sound card.
+export async function installTestMicrophone(context) {
+  await context.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const audio = new AudioContext();
+      const signal = audio.createOscillator();
+      const volume = audio.createGain();
+      const destination = audio.createMediaStreamDestination();
+      signal.frequency.value = 110;
+      volume.gain.value = .25;
+      signal.connect(volume).connect(destination);
+      signal.start();
+      await audio.resume();
+      window.capturedTrack = destination.stream.getAudioTracks()[0];
+      const stop = window.capturedTrack.stop.bind(window.capturedTrack);
+      window.capturedTrack.stop = () => { stop(); void audio.close(); };
+      return destination.stream;
+    };
   });
+}
+
+export async function testTuner(browser, url) {
+  const page = await browser.newPage();
   try {
-    await page.addInitScript(() => {
-      const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-      navigator.mediaDevices.getUserMedia = async constraints => {
-        const stream = await capture(constraints);
-        window.capturedTrack = stream.getAudioTracks()[0];
-        return stream;
-      };
-    });
+    await installTestMicrophone(page);
     await page.goto(url.split('#')[0] + '#tuner');
     await page.locator('[data-start]').waitFor();
     assert.equal(await page.evaluate(() => Boolean(window.capturedTrack)), false);

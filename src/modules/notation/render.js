@@ -1,4 +1,4 @@
-import {eventAt, eventDuration, measureSpan, timeNumber, staffPitch, voiceEvents, pitchLabel} from '../../music/model/score.js';
+import {addTime, duration, eventDuration, measureSpan, timeNumber, staffPitch, voiceEvents, pitchLabel} from '../../music/model/score.js';
 
 const ns = 'http://www.w3.org/2000/svg';
 const ink = '#33233a';
@@ -14,7 +14,7 @@ function node(parent, tag, attributes, text) {
 const line = (parent, x1, y1, x2, y2, width = 1) => node(parent, 'line', {x1,y1,x2,y2,stroke:'currentColor','stroke-width':width});
 const text = (parent, x, y, size, value, attrs = {}) => node(parent, 'text', {x,y,'font-size':size,fill:'currentColor',...attrs},value);
 
-function beamGroups(measure, part, pitchY, middleY) {
+function beamGroups(measure, part, pitchY, middleY, timing) {
   const byEvent = new Map();
   const groups = [];
   const beat = measure.unit === 8 && measure.beats > 3 && measure.beats % 3 === 0 ? 3 / 8 : 1 / measure.unit;
@@ -22,7 +22,7 @@ function beamGroups(measure, part, pitchY, middleY) {
     const runs = [];
     let run = [], previousBeat = -1;
     for (const event of voiceEvents(measure,part.id,voice)) {
-      const offset = timeNumber(eventAt(measure,event));
+      const offset = timing.get(event.id);
       const groupBeat = Math.floor((offset + 1e-9) / beat);
       if (groupBeat !== previousBeat || !event.pitches.length || event.value < 8) {
         if(run.length >= 2) runs.push(run);
@@ -62,22 +62,60 @@ function drawBeams(svg, groups) {
 export function drawScore(surface, score, selected, partId, voice, linear) {
   const positions = new Map(), eventPositions = new Map(), ties = [], slurs = [];
   surface.replaceChildren();
-  const perSystem = linear ? score.measures.length : 2;
-  for (let first = 0; first < score.measures.length; first += perSystem) {
-    const measures = score.measures.slice(first, first + perSystem);
-    const sizes = measures.map(measure => Math.max(315, 145 + 42 * Math.max(0, ...score.parts.map(part => {
-      return new Set(measure.events.filter(event => event.partId === part.id)
-        .map(event => timeNumber(eventAt(measure, event)))).size;
-    }))));
+  const systems=[];
+  let active=[];
+  for(const [index,measure] of score.measures.entries()) {
+    if(active.length && !linear && (active.length>=2 || measure.breakBefore)) {
+      systems.push(active);
+      active=[];
+    }
+    active.push({measure,index});
+  }
+  if(active.length) systems.push(active);
+  const staffSpacing=score.layout?.staffSpacing ?? 142;
+  const spacing=new Map();
+  function slots(measure) {
+    if(spacing.has(measure.id)) return spacing.get(measure.id);
+    const padding=new Map(), timing=new Map(), offsetsByVoice=new Map();
+    for(const event of measure.events) {
+      const voiceKey=event.partId+':'+event.voice;
+      const onset=offsetsByVoice.get(voiceKey) ?? duration(0,1);
+      offsetsByVoice.set(voiceKey,addTime(onset,eventDuration(event)));
+      const offset=timeNumber(onset);
+      timing.set(event.id,offset);
+      const space=Math.max(34, (event.lyric?.length ?? 0)*6.5, (event.chordSymbol?.length ?? 0)*7, event.pitches.length*11);
+      padding.set(offset,Math.max(padding.get(offset) ?? 0,space));
+    }
+    const offsets=[...padding.keys()].sort((a,b)=>a-b);
+    const positions=new Map();
+    let width=0;
+    for(const offset of offsets) {
+      positions.set(offset,width);
+      width+=padding.get(offset);
+    }
+    const result={positions,width,timing};
+    spacing.set(measure.id,result);
+    return result;
+  }
+  const keys=[];
+  let activeKey=score.key;
+  for(const measure of score.measures) {
+    activeKey=measure.key ?? activeKey;
+    keys.push(activeKey);
+  }
+  for (const system of systems) {
+    const first=system[0].index;
+    const measures=system.map(item=>item.measure);
+    const sizes = measures.map(measure=>Math.max(315,175+slots(measure).width));
     if (!linear && sizes.length === 1) sizes[0] = Math.max(630, sizes[0]);
     const width = sizes.reduce((total, size) => total + size, 0);
-    const svg = node(surface, 'svg', {viewBox:`0 0 ${width} ${score.parts.length * 142 + 14}`,
-      width, class:'score-system', role:'group', 'aria-label':`Measures ${first + 1} through ${first + measures.length}`});
+    const svg = node(surface, 'svg', {viewBox:`0 0 ${width} ${score.parts.length * staffSpacing + 14}`,
+      width, class:'score-system' + (first && measures[0].breakBefore==='page'?' page-break':''), role:'group', 'aria-label':`Measures ${first + 1} through ${first + measures.length}`});
     svg.style.setProperty('--natural-width', width + 'px');
     let left = 0;
     for (const [column, measure] of measures.entries()) {
       for (const [row, part] of score.parts.entries()) {
-        const top = row * 142 + 51;
+        const top = row * staffSpacing + 51;
         const [clef, bottom] = clefs[part.clef];
         if (column === 0 && score.parts[row+1]?.grandStaffOf === part.id) {
           node(svg,'path',{d:`M 9 ${top} Q -1 ${top+16} 5 ${top+65} Q 7 ${top+82} 0 ${top+89} Q 7 ${top+96} 5 ${top+113} Q -1 ${top+160} 9 ${top+178}`,stroke:'currentColor','stroke-width':2,fill:'none'});
@@ -92,22 +130,30 @@ export function drawScore(surface, score, selected, partId, voice, linear) {
         }
         if (row === 0) text(svg, left+8, top-22, 10, String(first + column + 1));
         const hasSignature = column === 0 || measure.beats !== measures[column-1].beats || measure.unit !== measures[column-1].unit;
-        if (column === 0 && score.key) {
-          const sharp = score.key > 0;
+        const key=keys[first+column];
+        const hasKey=column===0 || key!==keys[first+column-1];
+        const keyOffset=column===0?48:21;
+        if (hasKey && (key || column>0)) {
+          const cancel=key===0;
+          const signature=cancel?keys[first+column-1]:key;
+          const sharp = signature > 0;
           const treble = sharp ? [38,35,39,36,33,37,34] : [34,37,33,36,32,35,31];
           const offset = {treble:0,bass:-14,alto:-7,tenor:-9,percussion:0}[part.clef];
-          for (const [i,pitch] of treble.slice(0,Math.abs(score.key)).entries()) {
-            text(svg,left+48+9*i,top+41-(pitch+offset-bottom)*4.5,16,sharp?'♯':'♭');
+          for (const [i,pitch] of treble.slice(0,Math.abs(signature)).entries()) {
+            text(svg,left+keyOffset+9*i,top+41-(pitch+offset-bottom)*4.5,16,cancel?'♮':sharp?'♯':'♭');
           }
         }
-        const signatureWidth = column === 0 ? Math.abs(score.key)*9 : 0;
-        const signatureX = left + (column === 0 ? 58 + signatureWidth : 12);
+        const signatureWidth = hasKey ? Math.abs(key || (column?keys[first+column-1]:0))*9 : 0;
+        const signatureX = left + (column === 0 ? 58 : 12) + signatureWidth;
         if (hasSignature) {
           text(svg, signatureX, top+18, 16, measure.beats);
           text(svg, signatureX, top+36, 16, measure.unit);
         }
         for (let i = 0; i < 5; i++) line(svg,left,top+9*i,left+sizes[column],top+9*i);
-        line(svg,left+sizes[column]-1,top,left+sizes[column]-1,top+36);
+        const edge=left+sizes[column]-1;
+        line(svg,edge,top,edge,top+36,measure.barline==='final'?3:1);
+        if(['double','final'].includes(measure.barline)) line(svg,edge-6,top,edge-6,top+36);
+        if(row===0 && measure.rehearsal) text(svg,left+100,top-23,14,measure.rehearsal,{'font-weight':700});
         if (row===0 && measure.ending) {
           line(svg,left+12,top-35,left+sizes[column]-7,top-35);
           line(svg,left+12,top-35,left+12,top-25);
@@ -120,13 +166,19 @@ export function drawScore(surface, score, selected, partId, voice, linear) {
           const dotX=x+(x===left+3?5:-5);
           for(const y of [top+13,top+23]) node(svg,'circle',{cx:dotX,cy:y,r:1.6,fill:'currentColor','pointer-events':'none'});
         }
+        const spacing = slots(measure);
         const span = timeNumber(measureSpan(measure));
-        const entrance = column === 0 ? 98 + signatureWidth : hasSignature ? 54 : 24;
+        const entrance = (column === 0 ? 98 : hasSignature ? 54 : 24) + signatureWidth;
         const pitchY = pitch => top + 36 - (staffPitch(pitch)-bottom)*4.5;
-        const beams = beamGroups(measure, part, pitchY, top+18);
-        for (const event of measure.events.filter(event => event.partId === part.id)) {
-          const x = left + entrance + (sizes[column] - entrance - 36) * timeNumber(eventAt(measure,event)) / span;
-          const selectedEvent = isActive && selected.event === event.id;
+        const timing=spacing.timing;
+        const beams = beamGroups(measure, part, pitchY, top+18,timing);
+        const accidentalHistory = new Map();
+        for (const event of measure.events.filter(event => event.partId === part.id)
+          .sort((a,b)=>timing.get(a.id)-timing.get(b.id))) {
+          const offset=timing.get(event.id);
+          const stretch=Math.max(0,sizes[column]-entrance-spacing.width-30);
+          const x=left+entrance+spacing.positions.get(offset)+stretch*offset/span-(event.grace?17:0);
+          const selectedEvent = isActive && (selected.event === event.id || selected.range?.has(event.id));
           const group = node(svg,'g',{class:'score-event' + (selectedEvent?' selected':''), 'data-event':event.id,
             'data-measure':measure.id,'data-part':part.id,'data-voice':event.voice,
             'aria-label':event.pitches.length ? event.pitches.map(pitchLabel).join(', ') : 'Rest'});
@@ -152,14 +204,20 @@ export function drawScore(surface, score, selected, partId, voice, linear) {
             const head = node(group,'g',{'data-pitch':pitch.id,class:selectedEvent && selected.pitch === pitch.id?'score-head current':'score-head'});
             for(let ledger=top-9; ledger>=y; ledger-=9) line(head,headX-9,ledger,headX+9,ledger);
             for(let ledger=top+45; ledger<=y; ledger+=9) line(head,headX-9,ledger,headX+9,ledger);
-            node(head,'ellipse',{cx:headX,cy:y,rx:6,ry:4.1,transform:`rotate(-18 ${headX} ${y})`,
+            if (event.drum && part.clef==='percussion') {
+              line(head,headX-4,y-4,headX+4,y+4,1.8);
+              line(head,headX-4,y+4,headX+4,y-4,1.8);
+            } else node(head,'ellipse',{cx:headX,cy:y,rx:event.grace?4:6,ry:event.grace?2.6:4.1,transform:`rotate(-18 ${headX} ${y})`,
               fill:event.value<=2?'white':'currentColor',stroke:'currentColor','stroke-width':1.6});
             node(head,'circle',{cx:headX,cy:y,r:7,fill:'transparent'});
-            const keyOrder = score.key > 0 ? 'FCGDAEB' : 'BEADGCF';
-            const expected = keyOrder.slice(0,Math.abs(score.key)).includes(pitch.step) ? Math.sign(score.key) : 0;
-            const preceding = voiceEvents(measure,part.id,event.voice).slice(0,voiceEvents(measure,part.id,event.voice).indexOf(event));
-            const previous = preceding.flatMap(entry => entry.pitches).findLast(entry => entry.step === pitch.step && entry.octave === pitch.octave);
-            if (pitch.alter !== (previous?.alter ?? expected)) text(head,headX-17,y+5,17,({'-2':'𝄫','-1':'♭',0:'♮',1:'♯',2:'𝄪'})[pitch.alter]);
+            const keyOrder = key > 0 ? 'FCGDAEB' : 'BEADGCF';
+            const expected = keyOrder.slice(0,Math.abs(key)).includes(pitch.step) ? Math.sign(key) : 0;
+            const spelling=pitch.step+pitch.octave;
+            if (pitch.alter !== (accidentalHistory.get(spelling) ?? expected)) {
+              const accidentalX=x-17-(index%3)*9;
+              text(head,accidentalX,y+4,27,({'-2':'\uE264','-1':'\uE260',0:'\uE261',1:'\uE262',2:'\uE263'})[pitch.alter],{class:'score-glyph'});
+            }
+            accidentalHistory.set(spelling,pitch.alter);
             for(let dot=0;dot<event.dots;dot++) node(head,'circle',{cx:headX+11+dot*5,cy:y-2,r:1.8,fill:'currentColor'});
             positions.set(pitch.id,{svg,x:headX,y,width});
             if(pitch.tie) ties.push([pitch.id,pitch.tie]);
@@ -175,6 +233,14 @@ export function drawScore(surface, score, selected, partId, voice, linear) {
           if (event.chordSymbol) text(group,x-4,top-26,12,event.chordSymbol);
           if (event.lyric) text(group,x-4,top+67,11,event.lyric);
           if (event.dynamic) text(group,x-4,top+56,13,event.dynamic,{'font-style':'italic','font-weight':700});
+          if(event.grace) line(group,stemX-5,stemEnd+14,stemX+8,stemEnd+5,1.2);
+          if(event.ornament==='trill') text(group,x-4,highest-15,15,'tr',{'font-style':'italic'});
+          if(event.articulation==='fermata') text(group,x-8,highest-11,26,'\uE4C0',{class:'score-glyph'});
+          if(event.hairpin) {
+            const growing=event.hairpin==='crescendo';
+            const y=top+77;
+            for(const sign of [-1,1]) line(group,x,y+(growing?0:sign*4),x+26,y+(growing?sign*4:0));
+          }
           if (event.articulation==='staccato') node(group,'circle',{cx:x,cy:stemUp?lowest+9:highest-9,r:1.7,fill:'currentColor'});
           if (event.articulation==='accent') text(group,x-5,highest-8,14,'›');
           if (event.articulation==='tenuto') line(group,x-4,lowest+8,x+4,lowest+8,1.5);

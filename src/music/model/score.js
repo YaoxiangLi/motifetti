@@ -1,3 +1,5 @@
+import {fretFor, mixerGroups, percussion} from './instruments.js';
+
 // Durations are fractions of a whole note. Pitch spelling belongs to each note.
 export function duration(numerator, denominator) {
   if (!Number.isSafeInteger(numerator) || numerator < 0 || !Number.isSafeInteger(denominator) || denominator < 1) {
@@ -41,7 +43,8 @@ export function compareTime(a, b) {
 
 export const timeNumber = value => value.numerator / value.denominator;
 
-export function eventDuration({value, dots, tuplet = null}) {
+export function eventDuration({value, dots, grace, tuplet = null}) {
+  if (grace) return duration(0,1);
   const scale = 2 ** dots;
   return duration((2 * scale - 1) * (tuplet?.normal ?? 1), scale * value * (tuplet?.actual ?? 1));
 }
@@ -110,16 +113,27 @@ export function validateScore(score) {
   check(Array.isArray(score.parts) && score.parts.length && Array.isArray(score.measures) && score.measures.length, 'A score needs parts and measures.');
   for (const part of score.parts) {
     unique(part.id);
+    if (part.group != null) check(mixerGroups.includes(part.group), 'Invalid mixer group.');
+    if (part.effect != null) check(['dry','echo','warm'].includes(part.effect), 'Invalid effect route.');
+    if (part.capo != null) check(integer(part.capo,0,12), 'Invalid capo.');
+    if (part.tuning != null) check(Array.isArray(part.tuning) && part.tuning.length >= 4 &&
+      part.tuning.length <= 12 && part.tuning.every(midi=>integer(midi,0,127)), 'Invalid string tuning.');
     check(typeof part.name === 'string' && ['treble','bass','alto','tenor','percussion'].includes(part.clef) &&
       integer(part.transpose, -48, 48) && part.gain >= 0 && part.gain <= 1 && part.pan >= -1 && part.pan <= 1, 'Invalid part settings.');
   }
-  const parts = new Set(score.parts.map(part => part.id));
+  if (score.layout?.staffSpacing != null) check(integer(score.layout.staffSpacing,116,240), 'Invalid staff spacing.');
+  if (score.layout?.margin != null) check(integer(score.layout.margin,8,35), 'Invalid print margin.');
+  if (score.layout?.paper != null) check(['A4','Letter'].includes(score.layout.paper), 'Invalid print paper.');
+  for (const gain of Object.values(score.mix?.groupGain ?? {})) check(typeof gain==='number' && gain>=0 && gain<=1, 'Invalid group level.');
+  const parts = new Map(score.parts.map(part => [part.id,part]));
   for (const measure of score.measures) {
     unique(measure.id);
     check(integer(measure.beats, 1, 32) && noteValues.includes(measure.unit), 'Invalid time signature.');
     if (measure.tempo != null) check(integer(measure.tempo, 20, 300), 'Invalid measure tempo.');
     if (measure.ending != null) check([1, 2].includes(measure.ending), 'Invalid repeat ending.');
     if (measure.repeatEnd != null) check(integer(measure.repeatEnd, 2, 8), 'Invalid repeat count.');
+    if (measure.key != null) check(integer(measure.key,-7,7), 'Invalid measure key.');
+    if (measure.barline != null) check(['single','double','final'].includes(measure.barline), 'Invalid barline.');
     const capacity = duration(measure.beats, measure.unit);
     if (measure.pickup) {
       const span = duration(measure.pickup.numerator, measure.pickup.denominator);
@@ -130,6 +144,10 @@ export function validateScore(score) {
       unique(event.id);
       check(parts.has(event.partId) && integer(event.voice, 1, 8) && noteValues.includes(event.value) &&
         integer(event.dots, 0, 2) && integer(event.velocity, 1, 127), 'Invalid score event.');
+      if (event.offsetMs != null) check(integer(event.offsetMs,-250,250), 'Invalid playback offset.');
+      if (event.gate != null) check(integer(event.gate,20,200), 'Invalid playback gate.');
+      if (event.grace) check(event.value >= 8 && event.pitches.length > 0, 'Grace notes require a pitched eighth note or shorter.');
+      if (event.drum != null) check(percussion.has(event.drum), 'Unknown percussion sound.');
       if (event.tuplet) check(integer(event.tuplet.actual, 2, 16) && integer(event.tuplet.normal, 1, 16), 'Invalid tuplet ratio.');
       const key = event.partId + ':' + event.voice;
       const end = addTime(offsets.get(key) ?? duration(0, 1), eventDuration(event));
@@ -141,6 +159,10 @@ export function validateScore(score) {
         unique(pitch.id);
         check(typeof pitch.step === 'string' && pitch.step.length === 1 && pitchSteps.includes(pitch.step) &&
           integer(pitch.octave, 0, 9) && integer(pitch.alter, -2, 2), 'Invalid pitch.');
+        if (pitch.string != null) {
+          const part = parts.get(event.partId);
+          check(pitch.fret === fretFor(midiPitch(pitch),pitch.string,part.tuning,part.capo), 'The tablature position does not match the written pitch.');
+        }
         if (pitch.tie) check(next?.pitches.some(target => target.id === pitch.tie && pitchLabel(target) === pitchLabel(pitch)), 'A tie must connect adjacent notes of the same pitch.');
       }
     }

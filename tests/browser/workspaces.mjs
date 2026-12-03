@@ -225,12 +225,33 @@ try {
   await scorePage.locator('[data-field=view]').selectOption('roll');
   assert.equal(await scorePage.locator('.score-roll button').count(), 8);
   await scorePage.locator('[data-field=view]').selectOption('page');
+  await scorePage.locator('.score-event [data-pitch]').nth(1).click();
+  await scorePage.locator('.score-event [data-pitch]').nth(2).click({modifiers:['Shift']});
+  assert.equal(await scorePage.locator('.score-event.selected').count(),2);
+  await scorePage.getByRole('button',{name:'Copy',exact:true}).click();
+  await scorePage.getByText('2 events copied').waitFor();
+  await scorePage.getByRole('button',{name:'Cut',exact:true}).click();
+  assert.equal(await scorePage.locator('.score-event').count(),5);
+  await scorePage.getByRole('button',{name:'Undo',exact:true}).click();
+  assert.equal(await scorePage.locator('.score-event').count(),7);
+  await scorePage.getByText('Layout and measure markings').click();
+  await scorePage.locator('[data-field=rehearsal]').fill('A');
+  await scorePage.locator('[data-field=rehearsal]').press('Tab');
+  await scorePage.locator('[data-field=breakBefore]').selectOption('page');
+  assert.equal(await scorePage.locator('.score-system.page-break').count(),1);
+  await scorePage.getByText('Part and mixer').click();
+  await scorePage.locator('[data-field=group]').selectOption('A');
+  await scorePage.locator('[data-field=effect]').selectOption('echo');
+  await scorePage.getByRole('button',{name:'Play',exact:true}).click();
+  await scorePage.locator('.score-event.sounding').first().waitFor();
+  await scorePage.getByRole('button',{name:'Stop',exact:true}).click();
   await scorePage.evaluate(()=>document.fonts.ready);
   assert.ok(await scorePage.evaluate(()=>document.fonts.check('36px Bravura', '\uE050')));
   await scorePage.screenshot({path:join(screenshots,'notation-example.png'),fullPage:true});
   if (engine === chromium) {
     const printed = await scorePage.pdf({format:'A4',path:'test-results/sheet-music-a4.pdf'});
     assert.equal(printed.subarray(0,4).toString(),'%PDF');
+    assert.ok((printed.toString().match(/\/Type \/Page\b/g) ?? []).length >= 2);
     await scorePage.pdf({format:'Letter',path:'test-results/sheet-music-letter.pdf'});
   }
   await scorePage.close();

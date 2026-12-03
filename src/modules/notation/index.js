@@ -1,5 +1,6 @@
+import {fretFor, guitarTuning, mixerGroups, percussion} from '../../music/model/instruments.js';
 import {editableScore, demoScore, duration, noteValues, makeMeasure, makePart, validateScore, cleanTies,
-  nextEvent, pitchLabel, pitchAt, midiPitch} from '../../music/model/score.js';
+  nextEvent, pitchLabel, pitchAt, midiPitch, staffPitch} from '../../music/model/score.js';
 import {listProjects, saveProject, deleteProject} from './storage.js';
 import {nativeScore} from '../../formats/native/score.js';
 import {compileScore, Transport} from './playback.js';
@@ -23,16 +24,22 @@ export function mount(root) {
         <label class="notation-seek">Position<input type="range" data-field="seek" min="0" step=".01" value="0"></label>
         <label class="notation-toggle"><input data-field="loop" type="checkbox"> Loop measure</label>
         <label class="notation-toggle"><input data-field="countIn" type="checkbox"> Count-in</label>
-        <label>Master volume<input type="range" data-field="master" min="0" max="1" step=".01" value=".8"></label>
+        <label class="notation-toggle"><input data-field="clickTrack" type="checkbox"> Metronome</label><label>Master volume<input type="range" data-field="master" min="0" max="1" step=".01" value=".8"></label>
         <button data-do="undo">Undo</button><button data-do="redo">Redo</button></div>
       <div class="notation-views"><label>View<select data-field="view"><option value="page">Score</option><option value="linear">Linear</option><option value="roll">Piano roll</option><option value="data">Note data</option></select></label>
+        <label class="notation-toggle"><input data-field="singlePart" type="checkbox"> Selected part only</label>
         <label>Zoom<select data-field="zoom"><option>75</option><option selected>100</option><option>125</option><option>150</option></select></label></div>
       <div class="notation-paper"><div class="score-title"></div><div class="score-surface" tabindex="0" aria-label="Score. Use A through G to enter notes."></div><div class="score-data" hidden></div></div>
-      <p class="notation-keys">Click a staff to place a note. A–G enters pitches, R enters a rest, Delete removes the selection.</p>
+      <p class="notation-keys">Click a staff to place a note. A–G enters pitches, R enters a rest, Shift-click selects a range. Delete removes the selection.</p>
     </div><aside class="notation-inspector">
       <label>Score title<input data-field="title" maxlength="120"></label>
       <div class="notation-pair"><label>Part<select data-field="part"></select></label><label>Voice<select data-field="voice">${[1,2,3,4,5,6,7,8].map(n=>'<option>'+n+'</option>').join('')}</select></label></div>
       <details><summary>Part and mixer</summary>
+      <label>Mixer group<select data-field="group">${mixerGroups.map(group=>`<option value="${group}">${group||'None'}</option>`).join('')}</select></label>
+      <label>Group level<input type="range" data-field="groupGain" min="0" max="1" step=".01"></label>
+      <label>Effect route<select data-field="effect"><option value="dry">Dry</option><option value="warm">Low-pass</option><option value="echo">Echo</option></select></label>
+      <label>Open-string MIDI pitches (high to low)<input data-field="tuning" placeholder="64 59 55 50 45 40"></label>
+      <label>Capo (frets)<input data-field="capo" type="number" min="0" max="12"></label>
       <label>Part name<input data-field="partName" maxlength="60"></label>
       <label>Clef<select data-field="clef">${['treble','bass','alto','tenor','percussion'].map(value=>'<option>'+value+'</option>').join('')}</select></label>
       <div class="notation-pair"><label>Level<input type="range" data-field="gain" min="0" max="1" step=".01"></label><label>Pan<input type="range" data-field="pan" min="-1" max="1" step=".01"></label></div>
@@ -47,6 +54,14 @@ export function mount(root) {
         <label class="notation-toggle"><input type="checkbox" data-field="repeatStart"> Start repeat</label>
         <label>Ending bracket<select data-field="ending"><option value="0">None</option><option value="1">First ending</option><option value="2">Second ending</option></select></label>
         <label>End repeat<select data-field="repeatEnd"><option value="0">Off</option><option value="2">Play twice</option><option value="3">Play three times</option><option value="4">Play four times</option></select></label>
+      </details><details><summary>Layout and measure markings</summary>
+        <label class="notation-toggle"><input type="checkbox" data-field="localKey"> Change key here</label>
+        <label>Rehearsal mark<input data-field="rehearsal" maxlength="16"></label>
+        <label>End barline<select data-field="barline"><option value="single">Single</option><option value="double">Double</option><option value="final">Final</option></select></label>
+        <label>Break before this measure<select data-field="breakBefore"><option value="">Automatic</option><option value="system">New system</option><option value="page">New page</option></select></label>
+        <label>Staff spacing<input data-field="staffSpacing" type="number" min="116" max="240" step="4"></label>
+        <label>Print paper<select data-field="paper"><option value="A4">A4</option><option value="Letter">Letter</option></select></label>
+        <label>Print margin (mm)<input data-field="margin" type="number" min="8" max="35"></label>
       </details><label>Key signature<select data-field="key">${['C♭','G♭','D♭','A♭','E♭','B♭','F','C','G','D','A','E','B','F♯','C♯'].map((label,i)=>`<option value="${i-7}">${label} major</option>`).join('')}</select></label>
       <div class="notation-actions"><button data-do="add-measure">Insert measure</button><button data-do="remove-measure">Remove measure</button></div>
       <h2>Note entry</h2>
@@ -56,14 +71,23 @@ export function mount(root) {
       <div class="notation-pair"><label>Accidental<select data-field="alter"><option value="-2">Double flat</option><option value="-1">Flat</option><option value="0" selected>Natural</option><option value="1">Sharp</option><option value="2">Double sharp</option></select></label>
       <label>Tuplet<select data-field="tuplet"><option value="0">None</option><option value="3">3 in 2</option><option value="5">5 in 4</option><option value="7">7 in 4</option></select></label></div>
       <details><summary>Expression and text</summary>
+      <label class="notation-toggle"><input type="checkbox" data-field="grace"> Grace note</label>
+      <label>Hairpin<select data-field="hairpin"><option value="">None</option><option value="crescendo">Crescendo</option><option value="diminuendo">Diminuendo</option></select></label>
+      <label>Ornament<select data-field="ornament"><option value="">None</option><option value="trill">Trill</option></select></label>
+      <label>Percussion sound<select data-field="drum"><option value="">Pitched</option>${[...percussion].map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}</select></label>
+      <label>Guitar string (0 clears)<input data-field="string" type="number" min="0" max="12"></label>
       <label>Lyrics<input data-field="lyric" maxlength="100"></label>
       <label>Chord symbol<input data-field="chordSymbol" maxlength="40"></label>
       <label>Dynamic<select data-field="dynamic"><option value="">None</option>${['pp','p','mp','mf','f','ff'].map(value=>'<option>'+value+'</option>').join('')}</select></label>
-      <label>Articulation<select data-field="articulation"><option value="">None</option><option value="staccato">Staccato</option><option value="accent">Accent</option><option value="tenuto">Tenuto</option></select></label>
+      <label>Articulation<select data-field="articulation"><option value="">None</option><option value="staccato">Staccato</option><option value="accent">Accent</option><option value="tenuto">Tenuto</option><option value="fermata">Fermata</option></select></label>
       </details><label>Velocity<input type="number" data-field="velocity" min="1" max="127" value="90"></label>
+      <div class="notation-pair"><label>Playback offset (ms)<input data-field="offsetMs" type="number" min="-250" max="250" value="0"></label>
+      <label>Gate (%)<input data-field="gate" type="number" min="20" max="200" value="100"></label></div>
+      <button data-do="quantize">Align playback to score</button>
       <div class="notation-actions"><button data-do="note" class="primary">Add note</button><button data-do="rest">Add rest</button>
       <button data-do="chord">Add chord tone</button><button data-do="apply">Apply to selection</button><button data-do="tie">Toggle tie</button><button data-do="slur">Toggle slur</button><button data-do="remove">Delete selection</button>
-      <button data-do="copy-event">Copy event</button><button data-do="paste-event">Paste event</button>
+      <button data-do="copy-event">Copy</button><button data-do="cut-event">Cut</button>
+      <button data-do="earlier">Move earlier</button><button data-do="later">Move later</button><button data-do="paste-event">Paste event</button>
       <button data-do="pitch-up" aria-label="Raise selected pitch by one semitone">Pitch +</button>
       <button data-do="pitch-down" aria-label="Lower selected pitch by one semitone">Pitch −</button></div>
     </aside></div></section>`;
@@ -85,6 +109,13 @@ export function mount(root) {
   const current = () => score.measures.find(measure => measure.id === selection.measure) ?? score.measures[0];
   const part = () => score.parts.find(item => item.id === partId) ?? score.parts[0];
   const event = () => current().events.find(entry => entry.id === selection.event);
+  const voiceEntries = () => current().events.filter(entry=>entry.partId===partId && entry.voice===+field('voice').value);
+  function selectedEntries() {
+    const entries=voiceEntries();
+    const a=entries.findIndex(entry=>entry.id===(selection.anchor ?? selection.event));
+    const b=entries.indexOf(event());
+    return a<0 || b<0 ? [] : entries.slice(Math.min(a,b),Math.max(a,b)+1);
+  }
   const pitch = () => event()?.pitches.find(note => note.id === selection.pitch) ?? event()?.pitches[0];
   const tellError = error => status(error.message);
   function stop(at = 0) {
@@ -154,7 +185,18 @@ export function mount(root) {
     root.querySelector('.score-title').textContent = score.metadata.title || 'Untitled score';
     field('title').value = score.metadata.title;
     field('bpm').value = score.bpm;
-    field('key').value = score.key;
+    field('localKey').checked = current().key != null;
+    field('key').value = current().key ?? score.key;
+    field('rehearsal').value = current().rehearsal ?? '';
+    field('barline').value = current().barline ?? 'single';
+    field('breakBefore').value = current().breakBefore ?? '';
+    for (const [name,value] of Object.entries({staffSpacing:142,paper:'A4',margin:14})) field(name).value=score.layout?.[name] ?? value;
+    field('group').value = part().group ?? '';
+    field('groupGain').disabled = !part().group;
+    field('groupGain').value = score.mix?.groupGain?.[part().group] ?? 1;
+    field('effect').value = part().effect ?? 'dry';
+    field('tuning').value = (part().tuning ?? guitarTuning).join(' ');
+    field('capo').value = part().capo ?? 0;
     field('part').replaceChildren(...score.parts.map(item => option(item.id,item.name)));
     field('part').value = partId;
     field('measure').replaceChildren(...score.measures.map((item,index) => option(item.id,'Measure '+(index+1))));
@@ -175,12 +217,18 @@ export function mount(root) {
       for (const name of ['value','dots','velocity']) field(name).value = event()[name];
       field('tuplet').value = event().tuplet?.actual ?? 0;
     }
-    for (const name of ['lyric','chordSymbol','dynamic','articulation']) field(name).value = event()?.[name] ?? '';
+    for (const name of ['lyric','chordSymbol','dynamic','articulation','hairpin','ornament']) field(name).value = event()?.[name] ?? '';
+    field('offsetMs').value = event()?.offsetMs ?? 0;
+    field('gate').value = event()?.gate ?? 100;
+    button('quantize').disabled = !event();
+    field('grace').checked = Boolean(event()?.grace);
+    field('drum').value = event()?.drum ?? '';
+    field('string').value = pitch()?.string ?? 0;
     if (pitch()) for (const name of ['step','octave','alter']) field(name).value = pitch()[name];
     field('seek').max = compileScore(score).length;
     button('undo').disabled = !past.length;
     button('redo').disabled = !future.length;
-    for (const name of ['remove','apply','tie','slur','chord','copy-event']) button(name).disabled = !event();
+    for (const name of ['remove','apply','tie','slur','chord','copy-event','cut-event','earlier','later']) button(name).disabled = !event();
     button('paste-event').disabled = !clipboard;
     for (const name of ['pitch-up','pitch-down']) button(name).disabled = !pitch();
     button('remove-part').disabled = score.parts.length < 2;
@@ -191,7 +239,11 @@ export function mount(root) {
     const view = field('view').value;
     surface.hidden = view === 'data' || view === 'roll';
     data.hidden = !surface.hidden;
-    drawScore(surface,score,selection,partId,+field('voice').value,view === 'linear');
+    if (!surface.hidden) {
+      const visible = field('singlePart').checked ? {...score,parts:score.parts.filter(item=>
+        item.id===partId || item.grandStaffOf===partId || item.id===part().grandStaffOf)} : score;
+      drawScore(surface,visible,{...selection,range:new Set(selectedEntries().map(entry=>entry.id))},partId,+field('voice').value,view === 'linear');
+    }
     surface.style.setProperty('--score-zoom',field('zoom').value/100);
     data.replaceChildren();
     if (view === 'roll') {
@@ -213,7 +265,7 @@ export function mount(root) {
         item.style.width=100*(cursor.end-cursor.at)/timeline.length+'%';
         item.style.top=(high-midi)*16+'px';
         item.setAttribute('aria-label',pitchLabel(head));
-        item.setAttribute('aria-pressed',String(selection.pitch===head.id));
+        item.setAttribute('aria-pressed',String(selection.pitch===head.id || selectedEntries().includes(entry)));
         item.textContent=pitchLabel(head);
         grid.append(item);
       }
@@ -227,7 +279,7 @@ export function mount(root) {
         item.dataset.measure = measure.id;
         item.dataset.part = entry.partId;
         item.dataset.voice = entry.voice;
-        item.setAttribute('aria-pressed', String(selection.event === entry.id));
+        item.setAttribute('aria-pressed', String(selectedEntries().includes(entry)));
         item.textContent = 'Measure '+(index+1)+' · '+score.parts.find(part=>part.id===entry.partId).name+' · '+
           (entry.pitches.map(pitchLabel).join(' / ') || 'Rest')+' · '+durations[noteValues.indexOf(entry.value)]+' · Velocity '+entry.velocity;
         data.append(item);
@@ -239,7 +291,7 @@ export function mount(root) {
   }
   function readRhythm() {
     const actual = +field('tuplet').value;
-    return {value:+field('value').value,dots:+field('dots').value,velocity:+field('velocity').value,
+    return {offsetMs:+field('offsetMs').value,gate:+field('gate').value,grace:field('grace').checked, drum:+field('drum').value || null, value:+field('value').value,dots:+field('dots').value,velocity:+field('velocity').value,
       tuplet:actual ? {actual,normal:actual===3?2:4} : null};
   }
   function add(pitched) {
@@ -309,32 +361,99 @@ export function mount(root) {
     change(()=>{
       const head=pitch();
       if(!head) return;
-      const midi=midiPitch(head)+semitones;
+      const notes=selection.anchor ? selectedEntries().flatMap(entry=>entry.pitches) : [head];
+      for(const item of notes) {
+      const midi=midiPitch(item)+semitones;
       const spelling=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'][(midi%12+12)%12];
-      Object.assign(head,{step:spelling[0],alter:spelling.includes('♯')?1:spelling.includes('♭')?-1:0,octave:Math.floor(midi/12)-1});
+      Object.assign(item,{step:spelling[0],alter:spelling.includes('♯')?1:spelling.includes('♭')?-1:0,octave:Math.floor(midi/12)-1});
+      if(item.string) item.fret=fretFor(midi,item.string,part().tuning,part().capo);
+      }
     });
   }
+  function moveSelection(step) {
+    change(()=>{
+      const range=selectedEntries();
+      const voice=voiceEntries();
+      const adjacent=step<0?voice[voice.indexOf(range[0])-1]:voice[voice.indexOf(range.at(-1))+1];
+      if(!adjacent) throw new Error('The selection is already at the edge of this measure.');
+      const moved=new Set(range);
+      const events=current().events.filter(entry=>!moved.has(entry));
+      events.splice(events.indexOf(adjacent)+(step>0?1:0),0,...range);
+      current().events=events;
+    });
+  }
+  let drag=null, ignoreClick=false;
+  surface.addEventListener('pointerdown',e=>{
+    const group=e.target.closest('[data-event]');
+    const head=e.target.closest('[data-pitch]');
+    if(!group || !head || !e.isPrimary || e.pointerType!=='mouse' || e.button!==0) return;
+    drag={group,head,y:e.clientY,id:e.pointerId,scale:group.ownerSVGElement.getScreenCTM()?.d ?? 1};
+  },{signal:abort.signal});
+  surface.addEventListener('pointermove',e=>{
+    if(drag && e.pointerId===drag.id && Math.abs(drag.y-e.clientY)>=4.5*drag.scale &&
+      !surface.hasPointerCapture(e.pointerId)) surface.setPointerCapture(e.pointerId);
+  },{signal:abort.signal});
+  surface.addEventListener('pointerup',e=>{
+    if(!drag || e.pointerId!==drag.id) return;
+    const {group,head,y,scale}=drag;
+    drag=null;
+    const distance=(y-e.clientY)/scale;
+    if(Math.abs(distance)<4.5) return;
+    select(group);
+    selection.pitch=head.dataset.pitch;
+    ignoreClick=true;
+    setTimeout(()=>{ignoreClick=false;},0);
+    change(()=>{
+      const selected=pitch();
+      Object.assign(selected,pitchAt(staffPitch(selected)+Math.round(distance/4.5)),{alter:selected.alter});
+      if(selected.string) selected.fret=fretFor(midiPitch(selected),selected.string,part().tuning,part().capo);
+    });
+  },{signal:abort.signal});
+  surface.addEventListener('pointercancel',()=>{drag=null;},{signal:abort.signal});
   const actions = {
+    quantize:()=>change(()=>{for(const entry of selectedEntries()) entry.offsetMs=0;}),
     'pitch-up':()=>shiftPitch(1),
     'pitch-down':()=>shiftPitch(-1),
     'copy-event':()=>{
-      if(!event()) return;
-      clipboard=structuredClone(event());
-      delete clipboard.slurTo;
-      for(const head of clipboard.pitches) delete head.tie;
+      const entries=selectedEntries();
+      if(!entries.length) return;
+      clipboard=structuredClone(entries);
       button('paste-event').disabled=false;
-      status('Event copied');
+      status(entries.length === 1 ? 'Event copied' : entries.length+' events copied');
     },
+    'cut-event':()=>{
+      actions['copy-event']();
+      change(()=>{
+        const removed=new Set(selectedEntries());
+        current().events=current().events.filter(entry=>!removed.has(entry));
+        selection={measure:current().id};
+      });
+    },
+    earlier:()=>moveSelection(-1),
+    later:()=>moveSelection(1),
     'paste-event':()=>change(()=>{
       if(!clipboard) return;
-      const entry=structuredClone(clipboard);
-      Object.assign(entry,{id:identity(),partId,voice:+field('voice').value});
-      for(const head of entry.pitches) head.id=identity();
-      const after=event();
-      const entries=current().events;
-      entries.splice(after?entries.indexOf(after)+1:entries.length,0,entry);
-      selection.event=entry.id;
-      selection.pitch=entry.pitches[0]?.id;
+      const entries=structuredClone(clipboard);
+      const ids=new Map();
+      for(const entry of entries) {
+        ids.set(entry.id,identity());
+        for(const head of entry.pitches) ids.set(head.id,identity());
+      }
+      for(const entry of entries) {
+        entry.id=ids.get(entry.id);
+        entry.partId=partId;
+        entry.voice=+field('voice').value;
+        entry.slurTo=ids.get(entry.slurTo);
+        for(const head of entry.pitches) {
+          head.id=ids.get(head.id);
+          head.tie=ids.get(head.tie);
+          if(head.string) head.fret=fretFor(midiPitch(head),head.string,part().tuning,part().capo);
+        }
+      }
+      const after=selectedEntries().at(-1);
+      const events=current().events;
+      events.splice(after?events.indexOf(after)+1:events.length,0,...entries);
+      selection={measure:current().id,event:entries.at(-1).id,pitch:entries.at(-1).pitches[0]?.id};
     }),
     new:()=>replace(editableScore()),
     demo:()=>replace(demoScore()),
@@ -352,8 +471,13 @@ export function mount(root) {
     apply:()=>change(()=>{
       if (!event()) return;
       Object.assign(event(),readRhythm());
-      for (const name of ['lyric','chordSymbol','dynamic','articulation']) event()[name]=field(name).value;
-      if(pitch()) Object.assign(pitch(),readPitch());
+      for (const name of ['lyric','chordSymbol','dynamic','articulation','hairpin','ornament']) event()[name]=field(name).value;
+      if(pitch()) {
+        Object.assign(pitch(),readPitch());
+        const string=+field('string').value;
+        if(string) Object.assign(pitch(),{string,fret:fretFor(midiPitch(pitch()),string,part().tuning,part().capo)});
+        else {delete pitch().string;delete pitch().fret;}
+      }
     }),
     tie:()=>change(()=>{
       if (!pitch()) throw new Error('Select a notehead to tie.');
@@ -377,6 +501,12 @@ export function mount(root) {
     }),
     remove:()=>change(()=>{
       if (!event()) return;
+      if(selection.anchor) {
+        const removed=new Set(selectedEntries());
+        current().events=current().events.filter(entry=>!removed.has(entry));
+        selection={measure:current().id};
+        return;
+      }
       if (event().pitches.length>1 && pitch()) event().pitches=event().pitches.filter(item=>item!==pitch());
       else current().events=current().events.filter(item=>item!==event());
       delete selection.pitch;
@@ -434,7 +564,10 @@ export function mount(root) {
       const view=field('view').value;
       field('view').value='page';
       redraw();
-      window.print();
+      const settings=document.createElement('style');
+      settings.textContent='@page { size: '+field('paper').value+'; margin: '+Number(field('margin').value)+'mm; }';
+      document.head.append(settings);
+      try { window.print(); } finally { settings.remove(); }
       field('view').value=view;
       redraw();
     },
@@ -451,10 +584,11 @@ export function mount(root) {
         beats:measure.beats, interval:240/(measure.unit*(measure.tempo ?? score.bpm))
       } : null;
       transport.volume=+field('master').value;
-      await transport.play(timeline,start,end,loop,(at,running)=>playback(at,running,timeline),countIn);
+      await transport.play(timeline,start,end,loop,(at,running)=>playback(at,running,timeline),countIn,field('clickTrack').checked);
     }
   };
   root.querySelector('.notation').addEventListener('click', async e=>{
+    if(ignoreClick) return;
     const action=e.target.closest('[data-do]')?.dataset.do;
     if(action) {
       if (busy) return;
@@ -463,7 +597,10 @@ export function mount(root) {
     }
     const target=e.target.closest('[data-event]');
     if(target) {
+      const sameVoice=target.dataset.measure===selection.measure && target.dataset.part===partId && target.dataset.voice===field('voice').value;
+      const anchor=e.shiftKey && sameVoice ? (selection.anchor ?? selection.event) : undefined;
       select(target);
+      if(anchor && anchor!==selection.event) selection.anchor=anchor;
       selection.pitch=e.target.closest('[data-pitch]')?.dataset.pitch ?? target.dataset.head ?? selection.pitch;
       refresh();
       if(surface.contains(target) || target.namespaceURI==='http://www.w3.org/2000/svg') surface.focus({preventScroll:true});
@@ -475,8 +612,8 @@ export function mount(root) {
       const point=new DOMPoint(e.clientX,e.clientY).matrixTransform(slot.ownerSVGElement.getScreenCTM().inverse());
       const base={treble:30,bass:18,alto:24,tenor:22,percussion:30}[part().clef];
       const note=pitchAt(Math.max(0,Math.min(69,base+Math.round((+slot.dataset.top+36-point.y)/4.5))));
-      const order=score.key<0?'BEADGCF':'FCGDAEB';
-      if(order.slice(0,Math.abs(score.key)).includes(note.step)) note.alter=Math.sign(score.key);
+      const order=(current().key ?? score.key)<0?'BEADGCF':'FCGDAEB';
+      if(order.slice(0,Math.abs(current().key ?? score.key)).includes(note.step)) note.alter=Math.sign(current().key ?? score.key);
       add(note);
       surface.focus({preventScroll:true});
     }
@@ -486,11 +623,38 @@ export function mount(root) {
     selection={measure:field('measure').value};
     refresh();
   };
-  for(const name of ['view','zoom']) field(name).onchange=redraw;
+  for(const name of ['view','zoom','singlePart']) field(name).onchange=redraw;
   field('master').oninput=()=>{transport.volume=+field('master').value;};
   field('seek').oninput=()=>stop(+field('seek').value);
   field('title').onchange=()=>change(()=>{score.metadata.title=field('title').value.trim();});
-  for(const name of ['bpm','key']) field(name).onchange=()=>change(()=>{score[name]=+field(name).value;});
+  field('bpm').onchange=()=>change(()=>{score.bpm=+field('bpm').value;});
+  field('key').onchange=()=>change(()=>{
+    if(field('localKey').checked) current().key=+field('key').value;
+    else score.key=+field('key').value;
+  });
+  field('localKey').onchange=()=>change(()=>{
+    if(field('localKey').checked) current().key=score.key;
+    else delete current().key;
+  });
+  for(const name of ['rehearsal','barline','breakBefore']) field(name).onchange=()=>change(()=>{current()[name]=field(name).value;});
+  for(const name of ['staffSpacing','margin','paper']) field(name).onchange=()=>change(()=>{
+    score.layout ??= {};
+    const control=field(name);
+    score.layout[name]=control.type==='number'?Math.max(+control.min,Math.min(+control.max,+control.value)):control.value;
+  });
+  for(const name of ['group','effect']) field(name).onchange=()=>change(()=>{part()[name]=field(name).value;});
+  field('groupGain').onchange=()=>change(()=>{
+    score.mix ??= {groupGain:{}};
+    score.mix.groupGain[part().group]=+field('groupGain').value;
+  });
+  for(const name of ['tuning','capo']) field(name).onchange=()=>change(()=>{
+    part().tuning=field('tuning').value.trim().split(/[ ,]+/).map(Number);
+    part().capo=+field('capo').value;
+    for(const measure of score.measures) for(const entry of measure.events) {
+      if(entry.partId!==partId) continue;
+      for(const head of entry.pitches) if(head.string) head.fret=fretFor(midiPitch(head),head.string,part().tuning,part().capo);
+    }
+  });
   field('meter').onchange=()=>change(()=>{
     [current().beats,current().unit]=field('meter').value.split('/').map(Number);
   });
@@ -514,6 +678,7 @@ export function mount(root) {
   surface.onkeydown=e=>{
     if(e.metaKey || e.ctrlKey) {
       if(e.key.toLowerCase()==='c' && event()) { e.preventDefault(); actions['copy-event'](); }
+      if(e.key.toLowerCase()==='x' && event()) {e.preventDefault();actions['cut-event']();}
       if(e.key.toLowerCase()==='v' && clipboard) { e.preventDefault(); actions['paste-event'](); }
       if(e.key.toLowerCase()==='z') { e.preventDefault(); e.shiftKey?actions.redo():actions.undo(); }
       return;

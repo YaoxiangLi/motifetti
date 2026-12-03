@@ -92,3 +92,45 @@ test('a marked first ending sounds on the initial pass and the second ending fol
   assert.equal(compiled.notes.filter(note=>note.midi===60).length,1);
   assert.equal(compiled.starts[3],8.125);
 });
+
+test('ensemble routes, percussion, performance controls and guitar fingerings survive native save', () => {
+  const score=demoScore();
+  const guitar=score.parts[0];
+  Object.assign(guitar,{name:'Guitar',group:'A',effect:'echo',capo:0,tuning:[64,59,55,50,45,40]});
+  score.mix={groupGain:{A:.5}};
+  const chord=score.measures[2].events.at(-1);
+  Object.assign(chord.pitches[1],{string:1,fret:0});
+  Object.assign(chord,{offsetMs:25,gate:50,lyric:'Light',chordSymbol:'C',hairpin:'crescendo'});
+  const drums=makePart('Percussion','percussion');
+  score.parts.push(drums);
+  score.measures[1].key=2;
+  score.measures[1].events.push({
+    id:crypto.randomUUID(),partId:drums.id,voice:1,value:4,dots:0,velocity:90,drum:38,
+    pitches:[{id:crypto.randomUUID(),step:'B',alter:0,octave:4}]
+  });
+  score.layout={staffSpacing:180,paper:'Letter',margin:18};
+  assert.deepEqual(readNativeScore(JSON.stringify({format:'motifetti-score',score})),score);
+  const timeline=compileScore(score);
+  assert.equal(timeline.notes.find(note=>note.drum===38).at,.625);
+  const note=timeline.notes.find(note=>note.midi===60);
+  assert.equal(note.at,4.4);
+  assert.equal(note.end,note.at+.625);
+  assert.equal(note.effect,'echo');
+  assert.ok(note.gain < guitar.gain * .5);
+  assert.equal(timeline.clicks.length,9);
+});
+
+test('grace playback borrows time without extending the score', () => {
+  const score=demoScore();
+  const target=score.measures[1].events[0];
+  const grace={
+    ...structuredClone(target),id:crypto.randomUUID(),value:8,dots:0,grace:true,
+    pitches:[{id:crypto.randomUUID(),step:'B',octave:4,alter:0}]
+  };
+  score.measures[1].events.unshift(grace);
+  validateScore(score);
+  const result=compileScore(score);
+  assert.equal(result.length,5.625);
+  assert.equal(result.notes.find(note=>note.midi===71).at,.625);
+  assert.equal(result.notes.find(note=>note.midi===72).at,.655);
+});

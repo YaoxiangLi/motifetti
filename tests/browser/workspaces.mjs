@@ -1,3 +1,5 @@
+import {deflateSync} from 'node:zlib';
+import {writeFile} from 'node:fs/promises';
 // Exercise the production artifact under a Pages-style repository prefix.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -254,6 +256,32 @@ try {
     assert.ok((printed.toString().match(/\/Type \/Page\b/g) ?? []).length >= 2);
     await scorePage.pdf({format:'Letter',path:'test-results/sheet-music-letter.pdf'});
   }
+  await scorePage.getByRole('button',{name:'Save',exact:true}).click();
+  await scorePage.getByText('Saved on this device').waitFor();
+  for(const [format,extension] of [['musicxml','.musicxml'],['mxl','.mxl'],['smf','.mid']]) {
+    await scorePage.locator('[data-field=exportFormat]').selectOption(format);
+    scorePage.once('dialog',dialog=>dialog.accept());
+    const downloaded=scorePage.waitForEvent('download');
+    await scorePage.getByRole('button',{name:'Download',exact:true}).click();
+    const file=await downloaded;
+    assert.ok(file.suggestedFilename().endsWith(extension));
+    const payload=await readFile(await file.path());
+    if(format==='musicxml') await writeFile('test-results/notation-export.musicxml',payload);
+    await scorePage.locator('[data-field=file]').setInputFiles({name:'fixture'+extension,mimeType:'application/octet-stream',buffer:payload});
+    await scorePage.locator('.score-event').first().waitFor();
+    assert.ok(await scorePage.locator('.score-event').count()>=7);
+    await scorePage.getByRole('button',{name:'Save',exact:true}).click();
+    await scorePage.getByText('Saved on this device').waitFor();
+  }
+  const ovex=deflateSync(`<Score version="5.99"><Titles><Title line-1="Native Overture test"/></Titles>
+    <Tracks><Track number="0" name="Piano"><Staff clef="0"/></Track></Tracks>
+    <Measures><Measure number="0"><Meter topNum="4" botNum="4" barClocks="1920"/></Measure></Measures>
+    <TrackData><Track number="0"><TrkBar number="0"><Items>
+    <Note clock="0" index="3"><Parts><Head pitch="60" sPos="-6" onVelocity="80"/></Parts></Note>
+    </Items></TrkBar></Track></TrackData></Score>`);
+  await scorePage.locator('[data-field=file]').setInputFiles({name:'fixture.ovex',mimeType:'application/octet-stream',buffer:ovex});
+  await scorePage.locator('.score-title').getByText('Native Overture test').waitFor();
+  assert.equal(await scorePage.locator('.score-event').count(),1);
   await scorePage.close();
   await testTuner(browser, origin + prefix);
   console.log('Production subpath, offline tools, metronome, synthetic input and tuner permissions, notation entry and persistence, playback, print and responsive layout passed.');

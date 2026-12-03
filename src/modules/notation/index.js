@@ -2,7 +2,7 @@ import {fretFor, guitarTuning, mixerGroups, percussion} from '../../music/model/
 import {editableScore, demoScore, duration, noteValues, makeMeasure, makePart, validateScore, cleanTies,
   nextEvent, pitchLabel, pitchAt, midiPitch, staffPitch} from '../../music/model/score.js';
 import {listProjects, saveProject, deleteProject} from './storage.js';
-import {nativeScore} from '../../formats/native/score.js';
+import {exporting, openScoreFile, originalScoreFile} from '../../formats/interchange.js';
 import {compileScore, Transport} from './playback.js';
 import {drawScore} from './render.js';
 
@@ -16,8 +16,10 @@ export function mount(root) {
       <div class="notation-actions"><button data-do="new">New</button><button data-do="demo">Open example</button><button data-do="print">Print</button></div></header>
     <div class="notation-library"><label>Saved scores<select data-field="library"><option value="">Choose a score</option></select></label>
       <button data-do="open">Open</button><button data-do="save">Save</button><button data-do="duplicate">Save a copy</button>
-      <button data-do="import">Import score</button><button data-do="export">Download</button><button data-do="delete-project">Delete saved score</button>
-      <input type="file" accept=".motifetti,.json" data-field="file" hidden><output role="status"></output></div>
+      <button data-do="import">Import score</button>
+      <label>Download format<select data-field="exportFormat">${Array.from(exporting,([value,format])=>`<option value="${value}">${format.label}</option>`).join('')}</select></label>
+      <button data-do="export">Download</button><button data-do="original">Download original data</button><button data-do="delete-project">Delete saved score</button>
+      <input type="file" accept=".motifetti,.json,.xml,.musicxml,.mxl,.mid,.midi,.ove,.ovex,.scw" data-field="file" hidden><output role="status"></output></div>
     <div class="notation-layout"><div class="notation-main">
       <div class="notation-transport"><button data-do="play" class="primary">Play</button><button data-do="stop">Stop</button>
         <label>Tempo<input data-field="bpm" type="number" min="20" max="300"></label>
@@ -178,6 +180,7 @@ export function mount(root) {
   function replace(next) {
     if (dirty && !window.confirm('Replace the open score and discard its unsaved changes?')) return;
     showRecord({score:next,id:identity(),revision:0});
+    return true;
   }
   function refresh() {
     partId = part().id;
@@ -226,6 +229,7 @@ export function mount(root) {
     field('string').value = pitch()?.string ?? 0;
     if (pitch()) for (const name of ['step','octave','alter']) field(name).value = pitch()[name];
     field('seek').max = compileScore(score).length;
+    button('original').hidden = !score.sourceExtensions?.original;
     button('undo').disabled = !past.length;
     button('redo').disabled = !future.length;
     for (const name of ['remove','apply','tie','slur','chord','copy-event','cut-event','earlier','later']) button(name).disabled = !event();
@@ -335,11 +339,15 @@ export function mount(root) {
     } finally { busy = false; }
   }
   function download() {
-    const file = nativeScore.export(score);
+    const format=exporting.get(field('exportFormat').value);
+    if(format.warning && !window.confirm(format.warning+' Continue?')) return;
+    downloadBlob(format.adapter.export(score),format.extension ?? format.adapter.extension);
+  }
+  function downloadBlob(file,extension) {
     const url = URL.createObjectURL(file);
     const link = document.createElement('a');
     link.href = url;
-    link.download = (score.metadata.title.trim() || 'score') + '.motifetti';
+    link.download = (score.metadata.title.trim() || 'score') + extension;
     link.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
@@ -547,6 +555,10 @@ export function mount(root) {
     save:()=>save(false),
     duplicate:()=>save(true),
     export:download,
+    original:()=>{
+      const source=originalScoreFile(score);
+      if(source) downloadBlob(new Blob([source.body]),source.extension);
+    },
     import:()=>field('file').click(),
     open:()=>{
       const record=records.find(item=>item.id===field('library').value);
@@ -671,7 +683,14 @@ export function mount(root) {
   field('file').onchange=async()=>{
     const file=field('file').files[0];
     if(!file) return;
-    try { const loaded=await nativeScore.import(file); if(!abort.signal.aborted) replace(loaded); }
+    try {
+      const loaded=await openScoreFile(file);
+      if(abort.signal.aborted) return;
+      if(replace(loaded)) {
+        const warnings=loaded.sourceExtensions?.warnings;
+        if(warnings?.length) status(warnings.join(' '));
+      }
+    }
     catch(error) { if(!abort.signal.aborted) tellError(error); }
     field('file').value='';
   };

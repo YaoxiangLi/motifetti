@@ -1,6 +1,6 @@
 {
   "name": "motifetti",
-  "version": "2.0.0",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -12,7 +12,8 @@
     "preview": "vite preview",
     "test": "node --test tests/*.test.js",
     "test:browser": "node tests/browser/workspaces.mjs",
-    "build:static": "node scripts/package-offline.js --static"
+    "build:static": "node scripts/package-offline.js --static",
+    "convert:ove": "node scripts/convert-ove.js"
   },
   "devDependencies": {
     "vite": "8.1.3",

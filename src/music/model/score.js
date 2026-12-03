@@ -1,3 +1,4 @@
+import {clefs} from './clefs.js';
 import {fretFor, mixerGroups, percussion} from './instruments.js';
 
 // Durations are fractions of a whole note. Pitch spelling belongs to each note.
@@ -118,7 +119,7 @@ export function validateScore(score) {
     if (part.capo != null) check(integer(part.capo,0,12), 'Invalid capo.');
     if (part.tuning != null) check(Array.isArray(part.tuning) && part.tuning.length >= 4 &&
       part.tuning.length <= 12 && part.tuning.every(midi=>integer(midi,0,127)), 'Invalid string tuning.');
-    check(typeof part.name === 'string' && ['treble','bass','alto','tenor','percussion'].includes(part.clef) &&
+    check(typeof part.name === 'string' && Object.hasOwn(clefs,part.clef) &&
       integer(part.transpose, -48, 48) && part.gain >= 0 && part.gain <= 1 && part.pan >= -1 && part.pan <= 1, 'Invalid part settings.');
   }
   if (score.layout?.staffSpacing != null) check(integer(score.layout.staffSpacing,116,240), 'Invalid staff spacing.');
@@ -134,6 +135,9 @@ export function validateScore(score) {
     if (measure.repeatEnd != null) check(integer(measure.repeatEnd, 2, 8), 'Invalid repeat count.');
     if (measure.key != null) check(integer(measure.key,-7,7), 'Invalid measure key.');
     if (measure.barline != null) check(['single','double','final'].includes(measure.barline), 'Invalid barline.');
+    for(const [partId,clef] of Object.entries(measure.clefs ?? {})) {
+      check(parts.has(partId)&&Object.hasOwn(clefs,clef),'Invalid measure clef.');
+    }
     const capacity = duration(measure.beats, measure.unit);
     if (measure.pickup) {
       const span = duration(measure.pickup.numerator, measure.pickup.denominator);

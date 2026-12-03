@@ -1,9 +1,10 @@
+import {fretFor} from '../music/model/instruments.js';
+import {clefs, clefAt} from '../music/model/clefs.js';
 import {zipSync, unzipSync, strToU8, strFromU8} from './vendor/fflate.js';
-import {editableScore, makePart, makeMeasure, measureSpan, eventDuration, timeNumber, validateScore, cleanTies} from '../music/model/score.js';
-import {xmlChildren as children, xmlChild as child, xmlText as text, xmlNumber as number, escapeXML as esc, parseXML, id, fillRest, wholeDuration} from './timing.js';
+import {editableScore, makePart, makeMeasure, measureSpan, eventDuration, timeNumber, validateScore, cleanTies, midiPitch} from '../music/model/score.js';
+import {xmlChildren as children, xmlChild as child, xmlText as text, xmlNumber as number, escapeXML as esc, parseXML, id, fillRest, wholeDuration, midiToWritten} from './timing.js';
 
 const types = ['whole','half','quarter','eighth','16th','32nd','64th'];
-const book = {treble:['G',2],bass:['F',4],alto:['C',3],tenor:['C',4],percussion:['percussion',2]};
 const dynamics = ['pp','p','mp','mf','f','ff'];
 const whole = 4 * 161280;
 
@@ -68,17 +69,39 @@ export function readMusicXML(source) {
       const measure=score.measures[index] ??= makeMeasure(beats,unit);
       const key=number(child(attrs,'key'),'fifths',null);
       if(key!==null && (partIndex===0 || measure.key==null)) measure.key=key;
-      const transpose=number(child(attrs,'transpose'),'chromatic',0)+12*number(child(attrs,'transpose'),'octave-change',0);
+
       const staves=number(attrs,'staves',1);
       if(!Number.isInteger(staves)||staves<1||staves>32) throw new Error('Unsupported MusicXML staff count.');
       for(let i=1;i<=staves;i++) staffPart(i);
       for(const clef of children(attrs,'clef')) {
         const part=staffPart(Number(clef.getAttribute('number') ?? 1));
-        const entry=Object.entries(book).find(([,pair])=>pair[0]===text(clef,'sign')&&pair[1]===number(clef,'line',2));
-        if(entry && index===0) part.clef=entry[0];
-        else if(index>0) messages.add('Mid-score clef changes may differ in Motifetti.');
+        const sign=text(clef,'sign');
+        const entry=Object.entries(clefs).find(([,spec])=>spec.sign===sign &&
+          (sign==='percussion'||spec.line===number(clef,'line',spec.line)) &&
+          (spec.octave ?? 0)===number(clef,'clef-octave-change',0));
+        if(!entry) {
+          messages.add('An unsupported MusicXML clef remains in the original source.');
+        } else if(index===0) part.clef=entry[0];
+        else {
+          measure.clefs ??= {};
+          measure.clefs[part.id]=entry[0];
+        }
       }
-      if(child(attrs,'transpose') && index===0) for(const part of staffParts.values()) part.transpose=transpose;
+      for(const transposition of children(attrs,'transpose')) {
+        const staff=transposition.getAttribute('number');
+        const shift=number(transposition,'chromatic',0)+12*number(transposition,'octave-change',0);
+        const parts=staff?[staffPart(Number(staff))]:staffParts.values();
+        if(index===0) for(const part of parts) part.transpose=shift;
+        else if([...parts].some(part=>part.transpose!==shift)) messages.add('A mid-score transposition change remains in the original MusicXML.');
+      }
+      for(const details of children(attrs,'staff-details')) {
+        const tunings=children(details,'staff-tuning').sort((a,b)=>Number(b.getAttribute('line'))-Number(a.getAttribute('line')));
+        if(!tunings.length) continue;
+        const part=staffPart(Number(details.getAttribute('number') ?? 1));
+        part.tuning=tunings.map(tuning=>midiPitch({step:text(tuning,'tuning-step'),alter:number(tuning,'tuning-alter',0),
+          octave:number(tuning,'tuning-octave',4)}));
+        part.capo=number(details,'capo',0);
+      }
       let at=0, lastAt=0, maximum=0;
       const lanes=new Map(), lastEvents=new Map();
       let chordSymbol='', activeDynamic='';
@@ -163,6 +186,16 @@ export function readMusicXML(source) {
         }
         const head=entry.pitches[0];
         if(head) {
+          const technical=child(child(element,'notations'),'technical');
+          const string=number(technical,'string',0), fret=number(technical,'fret',null);
+          if(string && fret!==null) {
+            try {
+              if(fret!==fretFor(midiPitch(head),string,part.tuning,part.capo)) throw new Error('Mismatch');
+              Object.assign(head,{string,fret});
+            } catch {
+              messages.add('A string or fret position did not match the written pitch and remains in the source.');
+            }
+          }
           const pitchKey=lane+':'+head.step+head.alter+':'+head.octave;
           const marks=[...children(element,'tie'),...children(child(element,'notations'),'tied')].map(mark=>mark.getAttribute('type'));
           if(marks.includes('stop') && pendingTies.has(pitchKey)) pendingTies.get(pitchKey).tie=head.id;
@@ -205,20 +238,43 @@ export function writeMusicXML(score) {
     if(event.slurTo) incomingSlurs.add(event.slurTo);
     for(const head of event.pitches) if(head.tie) incomingTies.add(head.tie);
   }
-  const parts=score.parts.map((part,i)=>'<score-part id="P'+(i+1)+'">'+tag('part-name',part.name)+'</score-part>').join('');
-  const bars=score.parts.map((part,i)=>{
+  const groups=[];
+  for(const part of score.parts) {
+    const parent=groups.find(group=>group[0].id===part.grandStaffOf);
+    if(parent) parent.push(part);
+    else groups.push([part]);
+  }
+  const parts=groups.map(([part],i)=>'<score-part id="P'+(i+1)+'">'+tag('part-name',part.name)+'</score-part>').join('');
+  const bars=groups.map((group,i)=>{
     let key=score.key;
     return '<part id="P'+(i+1)+'">'+score.measures.map((measure,j)=>{
-      const [sign,line]=book[part.clef];
       key=measure.key ?? key;
       const scaled=value=>{
         const ticks=timeNumber(value)*whole;
         if(Math.abs(ticks-Math.round(ticks))>1e-7) throw new Error('A score duration cannot be represented in MusicXML.');
         return Math.round(ticks);
       };
+      const multiple=group.length>1;
+      const staffNumber=index=>multiple?' number="'+(index+1)+'"':'';
+      const clefAttributes=group.map((part,index)=>{
+        const {sign,line,octave}=clefs[clefAt(score,part,measure)];
+        return '<clef'+staffNumber(index)+'>'+tag('sign',sign)+tag('line',line)+
+          (octave?tag('clef-octave-change',octave):'')+'</clef>';
+      }).join('');
+      const transpositions=group.map((part,index)=>part.transpose?
+        '<transpose'+staffNumber(index)+'>'+tag('chromatic',part.transpose)+'</transpose>':'').join('');
+      const staffDetails=group.map((part,index)=>{
+        if(!part.tuning) return '';
+        const lines=part.tuning.map((midi,string)=>{
+          const {step,alter,octave}=midiToWritten(midi);
+          return '<staff-tuning line="'+(part.tuning.length-string)+'">'+tag('tuning-step',step)+
+            (alter?tag('tuning-alter',alter):'')+tag('tuning-octave',octave)+'</staff-tuning>';
+        }).reverse().join('');
+        return '<staff-details'+staffNumber(index)+'>'+lines+
+          (part.capo?tag('capo',part.capo):'')+'</staff-details>';
+      }).join('');
       const attrs='<attributes>'+tag('divisions',whole/4)+'<key>'+tag('fifths',key)+'</key><time>'+tag('beats',measure.beats)+
-        tag('beat-type',measure.unit)+'</time><clef>'+tag('sign',sign)+tag('line',line)+'</clef>'+
-        (part.transpose?'<transpose>'+tag('chromatic',part.transpose)+'</transpose>':'')+'</attributes>';
+        tag('beat-type',measure.unit)+'</time>'+(multiple?tag('staves',group.length):'')+clefAttributes+staffDetails+transpositions+'</attributes>';
       let out='<measure number="'+(j+1)+'"'+(measure.pickup?' implicit="yes"':'')+'>';
       if(measure.breakBefore) out+='<print new-'+(measure.breakBefore==='page'?'page':'system')+'="yes"/>';
       out+=attrs;
@@ -227,45 +283,53 @@ export function writeMusicXML(score) {
       if(bpm) out+='<direction><direction-type><metronome><beat-unit>quarter</beat-unit>'+tag('per-minute',bpm)+
         '</metronome></direction-type><sound tempo="'+bpm+'"/></direction>';
       if(measure.rehearsal) out+='<direction><direction-type>'+tag('rehearsal',measure.rehearsal)+'</direction-type></direction>';
-      const events=measure.events.filter(event=>event.partId===part.id);
-      const voices=[...new Set(events.map(event=>event.voice))].sort((a,b)=>a-b);
-      if(!voices.length) out+='<note><rest measure="yes"/>'+tag('duration',scaled(measureSpan(measure)))+'<voice>1</voice></note>';
       let ticks=0;
-      for(const voice of voices) {
-        if(ticks) out+='<backup>'+tag('duration',ticks)+'</backup>';
-        ticks=0;
-        for(const event of events.filter(entry=>entry.voice===voice)) {
-          if(dynamics.includes(event.dynamic)) out+='<direction><direction-type><dynamics><'+event.dynamic+'/></dynamics></direction-type></direction>';
-          if(event.chordSymbol) {
-            const symbol=/^([A-G])([#♯b♭]?)(.*)$/.exec(event.chordSymbol);
-            if(symbol) {
-              const [,step,alter,suffix]=symbol;
-              const kind=({'':'major',m:'minor',7:'dominant',maj7:'major-seventh',m7:'minor-seventh'})[suffix] ?? 'other';
-              out+='<harmony><root>'+tag('root-step',step)+(alter?tag('root-alter','b♭'.includes(alter)?-1:1):'')+
-                '</root><kind text="'+esc(suffix)+'">'+kind+'</kind></harmony>';
-            }
+      for(const [staffIndex,part] of group.entries()) {
+        const events=measure.events.filter(event=>event.partId===part.id);
+        const voices=[...new Set(events.map(event=>event.voice))].sort((a,b)=>a-b);
+        const staff=multiple?tag('staff',staffIndex+1):'';
+        if(!voices.length) voices.push(1);
+        for(const voice of voices) {
+          if(ticks) out+='<backup>'+tag('duration',ticks)+'</backup>';
+          ticks=0;
+          if(!events.length) {
+            ticks=scaled(measureSpan(measure));
+            out+='<note><rest measure="yes"/>'+tag('duration',ticks)+'<voice>1</voice>'+staff+'</note>';
           }
-          const length=scaled(eventDuration(event));
-          ticks+=length;
-          for(const [index,pitch] of (event.pitches.length?event.pitches:[null]).entries()) {
-            const tieIn=pitch&&incomingTies.has(pitch.id), tieOut=pitch?.tie;
-            const ties=(tieIn?'<tie type="stop"/>':'')+(tieOut?'<tie type="start"/>':'');
-            const written=event.drum && pitch ? '<unpitched>'+tag('display-step',pitch.step)+tag('display-octave',pitch.octave)+'</unpitched>' :
-              pitch ? '<pitch>'+tag('step',pitch.step)+(pitch.alter?tag('alter',pitch.alter):'')+tag('octave',pitch.octave)+'</pitch>' : '<rest/>';
-            let marks=(tieIn?'<tied type="stop"/>':'')+(tieOut?'<tied type="start"/>':'');
-            if(!index) {
-              if(incomingSlurs.has(event.id)) marks+='<slur type="stop" number="1"/>';
-              if(event.slurTo) marks+='<slur type="start" number="1"/>';
-              if(event.articulation==='fermata') marks+='<fermata/>';
-              if(['staccato','accent','tenuto'].includes(event.articulation)) marks+='<articulations><'+event.articulation+'/></articulations>';
-              if(event.ornament==='trill') marks+='<ornaments><trill-mark/></ornaments>';
+          for(const event of events.filter(entry=>entry.voice===voice)) {
+            if(dynamics.includes(event.dynamic)) out+='<direction><direction-type><dynamics><'+event.dynamic+'/></dynamics></direction-type></direction>';
+            if(event.chordSymbol) {
+              const symbol=/^([A-G])([#♯b♭]?)(.*)$/.exec(event.chordSymbol);
+              if(symbol) {
+                const [,step,alter,suffix]=symbol;
+                const kind=({'':'major',m:'minor',7:'dominant',maj7:'major-seventh',m7:'minor-seventh'})[suffix] ?? 'other';
+                out+='<harmony><root>'+tag('root-step',step)+(alter?tag('root-alter','b♭'.includes(alter)?-1:1):'')+
+                  '</root><kind text="'+esc(suffix)+'">'+kind+'</kind></harmony>';
+              }
             }
-            out+='<note dynamics="'+event.velocity+'">'+(event.grace?'<grace/>':'')+(index?'<chord/>':'')+written+
-              (event.grace?'':tag('duration',length))+ties+tag('voice',voice)+tag('type',types[Math.log2(event.value)])+
-              '<dot/>'.repeat(event.dots)+(event.tuplet?'<time-modification>'+tag('actual-notes',event.tuplet.actual)+tag('normal-notes',event.tuplet.normal)+'</time-modification>':'')+
-              (marks?'<notations>'+marks+'</notations>':'')+(!index&&event.lyric?'<lyric>'+tag('text',event.lyric)+'</lyric>':'')+'</note>';
-          }
+            const length=scaled(eventDuration(event));
+            ticks+=length;
+            for(const [index,pitch] of (event.pitches.length?event.pitches:[null]).entries()) {
+              const tieIn=pitch&&incomingTies.has(pitch.id), tieOut=pitch?.tie;
+              const ties=(tieIn?'<tie type="stop"/>':'')+(tieOut?'<tie type="start"/>':'');
+              const written=event.drum && pitch ? '<unpitched>'+tag('display-step',pitch.step)+tag('display-octave',pitch.octave)+'</unpitched>' :
+                pitch ? '<pitch>'+tag('step',pitch.step)+(pitch.alter?tag('alter',pitch.alter):'')+tag('octave',pitch.octave)+'</pitch>' : '<rest/>';
+              let marks=(tieIn?'<tied type="stop"/>':'')+(tieOut?'<tied type="start"/>':'');
+              if(!index) {
+                if(incomingSlurs.has(event.id)) marks+='<slur type="stop" number="1"/>';
+                if(event.slurTo) marks+='<slur type="start" number="1"/>';
+                if(event.articulation==='fermata') marks+='<fermata/>';
+                if(['staccato','accent','tenuto'].includes(event.articulation)) marks+='<articulations><'+event.articulation+'/></articulations>';
+                if(event.ornament==='trill') marks+='<ornaments><trill-mark/></ornaments>';
+              }
+              if(pitch?.string) marks+='<technical>'+tag('string',pitch.string)+tag('fret',pitch.fret)+'</technical>';
+              out+='<note dynamics="'+event.velocity+'">'+(event.grace?'<grace/>':'')+(index?'<chord/>':'')+written+
+                (event.grace?'':tag('duration',length))+ties+tag('voice',voice)+tag('type',types[Math.log2(event.value)])+
+                '<dot/>'.repeat(event.dots)+(event.tuplet?'<time-modification>'+tag('actual-notes',event.tuplet.actual)+tag('normal-notes',event.tuplet.normal)+'</time-modification>':'')+
+                staff+(marks?'<notations>'+marks+'</notations>':'')+(!index&&event.lyric?'<lyric>'+tag('text',event.lyric)+'</lyric>':'')+'</note>';
+            }
         }
+      }
       }
       if(measure.repeatEnd||measure.barline||measure.ending) out+='<barline location="right">'+
         (measure.barline?tag('bar-style',({final:'light-heavy',double:'light-light',single:'regular'})[measure.barline] ?? 'regular'):'')+

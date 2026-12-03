@@ -1,6 +1,9 @@
+import {clefs} from '../music/model/clefs.js';
 import {editableScore, makeMeasure, makePart, eventDuration, timeNumber, validateScore, midiPitch, pitchAt} from '../music/model/score.js';
 import {xmlChild as child, xmlChildren as children, parseXML, midiToWritten, fillRest, id} from './timing.js';
 
+// The octave-clef codes were compared with the producer's rendered clef fixture.
+const overtureClefs = {0:'treble',1:'bass',7:'treble8va',8:'bass8va',9:'treble8vb',10:'bass8vb',11:'percussion',12:'percussion'};
 const maximumSize=32*1024*1024;
 
 async function inflate(file) {
@@ -52,10 +55,12 @@ export function readOVEX(source) {
     const number=attr(track,'number',score.parts.length);
     const part=makePart(track.getAttribute('name') || 'Track '+(number+1));
     const staff=child(track,'Staff');
-    const clef=attr(staff,'clef',0);
-    if(clef!==0) {
-      throw new Error('This OVEX uses an unverified staff or clef. Export MusicXML from Overture to open it here.');
+    let currentClef=overtureClefs[attr(staff,'clef',0)];
+    if (!currentClef) {
+      currentClef='treble';
+      notices.add('Unsupported Overture clefs are displayed in treble while MIDI pitch is preserved.');
     }
+    part.clef=currentClef;
     if(attr(staff,'key',0)!==0) notices.add('An Overture key signature could not be mapped reliably.');
     score.parts.push(part);
     const music=trackData.find(element=>attr(element,'number',-1)===number);
@@ -69,13 +74,21 @@ export function readOVEX(source) {
       if(!Number.isSafeInteger(whole)||whole<=0) throw new Error('Invalid Overture clock resolution.');
       const voices=new Map();
       const items=child(bar,'Items');
+      const clefChanges=children(items,'Clef');
+      const opening=clefChanges.find(change=>attr(change,'clock',0)===0);
+      if (opening) currentClef=overtureClefs[attr(opening,'index',-1)] ?? 'treble';
+      if (currentClef!==part.clef || index>0) {
+        measure.clefs ??= {};
+        measure.clefs[part.id]=currentClef;
+      }
       for(const note of Array.from(items?.children ?? [])) {
+        if(note.localName==='Clef') continue;
         if(!['Note','Rest'].includes(note.localName)) {
           notices.add('Additional Overture markings are stored in the original XML.');
           continue;
         }
-        // Whole, half, quarter and eighth indices were compared with corresponding exported XML.
-        const value={1:1,2:2,3:4,4:8}[attr(note,'index',-1)];
+        // Whole through sixteenth indices were compared with corresponding exported XML.
+        const value={1:1,2:2,3:4,4:8,5:16}[attr(note,'index',-1)];
         if(!value) throw new Error('This OVEX contains an unverified duration. Export MusicXML from Overture to open it here.');
         const voice=1+attr(note,'voice',0);
         const onset=attr(note,'clock',0);
@@ -85,7 +98,7 @@ export function readOVEX(source) {
           const midi=attr(head,'pitch',-1);
           if(!Number.isInteger(midi)||midi<12||midi>127) throw new Error('Invalid Overture pitch.');
           const pitch=midiToWritten(midi);
-          const position=pitchAt(34+attr(head,'sPos',0));
+          const position=pitchAt(clefs[currentClef].bottom+4+attr(head,'sPos',0));
           const alter=midi-midiPitch(position);
           if(Math.abs(alter)<=2) Object.assign(pitch,position,{alter});
           return pitch;
@@ -94,6 +107,13 @@ export function readOVEX(source) {
         const lane=voices.get(voice) ?? [];
         lane.push(entry);
         voices.set(voice,lane);
+      }
+      const outgoing=clefChanges.filter(change=>attr(change,'clock',0)>0).at(-1);
+      if(outgoing) {
+        const selected=overtureClefs[attr(outgoing,'index',-1)];
+        if(!selected) notices.add('Unsupported Overture clefs are displayed in treble while MIDI pitch is preserved.');
+        if(attr(outgoing,'clock',0)<clocks-1) notices.add('A mid-measure Overture clef change was moved to the next bar.');
+        currentClef=selected ?? 'treble';
       }
       for(const [voice,entries] of voices) {
         let cursor=0;

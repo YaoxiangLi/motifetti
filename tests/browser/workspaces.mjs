@@ -1,3 +1,4 @@
+import {demoScore, makePart} from '../../src/music/model/score.js';
 import {deflateSync} from 'node:zlib';
 import {writeFile} from 'node:fs/promises';
 // Exercise the production artifact under a Pages-style repository prefix.
@@ -282,6 +283,31 @@ try {
   await scorePage.locator('[data-field=file]').setInputFiles({name:'fixture.ovex',mimeType:'application/octet-stream',buffer:ovex});
   await scorePage.locator('.score-title').getByText('Native Overture test').waitFor();
   assert.equal(await scorePage.locator('.score-event').count(),1);
+  const piano=demoScore();
+  const bass=makePart('Lower staff','bass');
+  bass.grandStaffOf=piano.parts[0].id;
+  piano.parts.push(bass);
+  piano.measures[1].clefs={[bass.id]:'bass8vb'};
+  piano.parts[0].tuning=[64,59,55,50,45,40];
+  Object.assign(piano.measures[2].events.at(-1).pitches[1],{string:1,fret:0});
+  await scorePage.getByRole('button',{name:'Save',exact:true}).click();
+  await scorePage.getByText('Saved on this device').waitFor();
+  await scorePage.locator('[data-field=file]').setInputFiles({name:'piano.motifetti',mimeType:'application/json',
+    buffer:Buffer.from(JSON.stringify({format:'motifetti-score',score:piano}))});
+  await scorePage.locator('[data-clef=bass8vb]').first().waitFor();
+  await scorePage.getByRole('button',{name:'Save',exact:true}).click();
+  await scorePage.getByText('Saved on this device').waitFor();
+  await scorePage.locator('[data-field=exportFormat]').selectOption('musicxml');
+  scorePage.once('dialog',dialog=>dialog.accept());
+  const result=scorePage.waitForEvent('download');
+  await scorePage.getByRole('button',{name:'Download',exact:true}).click();
+  const xml=await readFile(await (await result).path());
+  assert.match(String(xml),/<staves>2<\/staves>/);
+  assert.match(String(xml),/<clef-octave-change>-1<\/clef-octave-change>/);
+  assert.match(String(xml),/<string>1<\/string><fret>0<\/fret>/);
+  await scorePage.locator('[data-field=file]').setInputFiles({name:'piano.musicxml',mimeType:'application/xml',buffer:xml});
+  await scorePage.getByText(/Unsupported source markings/).waitFor();
+  await scorePage.locator('[data-clef=bass8vb]').first().waitFor();
   await scorePage.close();
   await testTuner(browser, origin + prefix);
   console.log('Production subpath, offline tools, metronome, synthetic input and tuner permissions, notation entry and persistence, playback, print and responsive layout passed.');

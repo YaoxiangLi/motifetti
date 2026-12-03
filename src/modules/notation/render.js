@@ -1,8 +1,8 @@
+import {clefs} from '../../music/model/clefs.js';
 import {addTime, duration, eventDuration, measureSpan, timeNumber, staffPitch, voiceEvents, pitchLabel} from '../../music/model/score.js';
 
 const ns = 'http://www.w3.org/2000/svg';
 const ink = '#33233a';
-const clefs = {treble:['\uE050',30], bass:['\uE062',18], alto:['\uE05C',24], tenor:['\uE05C',22], percussion:['\uE069',30]};
 
 function node(parent, tag, attributes, text) {
   const element = document.createElementNS(ns, tag);
@@ -103,6 +103,7 @@ export function drawScore(surface, score, selected, partId, voice, linear) {
     activeKey=measure.key ?? activeKey;
     keys.push(activeKey);
   }
+  const activeClefs=new Map(score.parts.map(part=>[part.id,part.clef]));
   for (const system of systems) {
     const first=system[0].index;
     const measures=system.map(item=>item.measure);
@@ -116,35 +117,38 @@ export function drawScore(surface, score, selected, partId, voice, linear) {
     for (const [column, measure] of measures.entries()) {
       for (const [row, part] of score.parts.entries()) {
         const top = row * staffSpacing + 51;
-        const [clef, bottom] = clefs[part.clef];
+        const previous=activeClefs.get(part.id);
+        const activeClef=measure.clefs?.[part.id] ?? previous;
+        activeClefs.set(part.id,activeClef);
+        const {glyph,bottom,line:clefLine}=clefs[activeClef];
+        const clefChange=activeClef!==previous;
         if (column === 0 && score.parts[row+1]?.grandStaffOf === part.id) {
           node(svg,'path',{d:`M 9 ${top} Q -1 ${top+16} 5 ${top+65} Q 7 ${top+82} 0 ${top+89} Q 7 ${top+96} 5 ${top+113} Q -1 ${top+160} 9 ${top+178}`,stroke:'currentColor','stroke-width':2,fill:'none'});
         }
         const isActive = selected.measure === measure.id && part.id === partId;
         node(svg, 'rect', {x:left+1,y:top-34,width:sizes[column]-2,height:112,rx:7,
           class:isActive ? 'score-slot selected' : 'score-slot', 'data-measure':measure.id, 'data-part':part.id, 'data-top':top});
-        if (column === 0) {
-          text(svg, left+12, top-13, 10, part.name.slice(0, 17));
-          const clefY = {treble:27, bass:9, alto:18, tenor:9, percussion:18}[part.clef];
-          text(svg, left+14, top+clefY, 36, clef, {class:'score-glyph'});
+        if (column === 0) text(svg,left+12,top-13,10,part.name.slice(0,17));
+        if (column === 0 || clefChange) {
+          text(svg,left+14,top+(5-clefLine)*9,36,glyph,{class:'score-glyph','data-clef':activeClef});
         }
         if (row === 0) text(svg, left+8, top-22, 10, String(first + column + 1));
         const hasSignature = column === 0 || measure.beats !== measures[column-1].beats || measure.unit !== measures[column-1].unit;
         const key=keys[first+column];
         const hasKey=column===0 || key!==keys[first+column-1];
-        const keyOffset=column===0?48:21;
+        const keyOffset=column===0||clefChange?48:21;
         if (hasKey && (key || column>0)) {
           const cancel=key===0;
           const signature=cancel?keys[first+column-1]:key;
           const sharp = signature > 0;
           const treble = sharp ? [38,35,39,36,33,37,34] : [34,37,33,36,32,35,31];
-          const offset = {treble:0,bass:-14,alto:-7,tenor:-9,percussion:0}[part.clef];
+          const offset = bottom-30;
           for (const [i,pitch] of treble.slice(0,Math.abs(signature)).entries()) {
             text(svg,left+keyOffset+9*i,top+41-(pitch+offset-bottom)*4.5,16,cancel?'♮':sharp?'♯':'♭');
           }
         }
         const signatureWidth = hasKey ? Math.abs(key || (column?keys[first+column-1]:0))*9 : 0;
-        const signatureX = left + (column === 0 ? 58 : 12) + signatureWidth;
+        const signatureX = left + (column === 0 || clefChange ? 58 : 12) + signatureWidth;
         if (hasSignature) {
           text(svg, signatureX, top+18, 16, measure.beats);
           text(svg, signatureX, top+36, 16, measure.unit);
@@ -168,7 +172,7 @@ export function drawScore(surface, score, selected, partId, voice, linear) {
         }
         const spacing = slots(measure);
         const span = timeNumber(measureSpan(measure));
-        const entrance = (column === 0 ? 98 : hasSignature ? 54 : 24) + signatureWidth;
+        const entrance = (column === 0 || clefChange ? 98 : hasSignature ? 54 : 24) + signatureWidth;
         const pitchY = pitch => top + 36 - (staffPitch(pitch)-bottom)*4.5;
         const timing=spacing.timing;
         const beams = beamGroups(measure, part, pitchY, top+18,timing);
@@ -204,7 +208,7 @@ export function drawScore(surface, score, selected, partId, voice, linear) {
             const head = node(group,'g',{'data-pitch':pitch.id,class:selectedEvent && selected.pitch === pitch.id?'score-head current':'score-head'});
             for(let ledger=top-9; ledger>=y; ledger-=9) line(head,headX-9,ledger,headX+9,ledger);
             for(let ledger=top+45; ledger<=y; ledger+=9) line(head,headX-9,ledger,headX+9,ledger);
-            if (event.drum && part.clef==='percussion') {
+            if (event.drum && activeClef==='percussion') {
               line(head,headX-4,y-4,headX+4,y+4,1.8);
               line(head,headX-4,y+4,headX+4,y-4,1.8);
             } else node(head,'ellipse',{cx:headX,cy:y,rx:event.grace?4:6,ry:event.grace?2.6:4.1,transform:`rotate(-18 ${headX} ${y})`,

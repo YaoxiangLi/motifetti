@@ -1,3 +1,4 @@
+import {clefAt,clefs} from '../../music/model/clefs.js';
 import {fretFor, guitarTuning, mixerGroups, percussion} from '../../music/model/instruments.js';
 import {editableScore, demoScore, duration, noteValues, makeMeasure, makePart, validateScore, cleanTies,
   nextEvent, pitchLabel, pitchAt, midiPitch, staffPitch} from '../../music/model/score.js';
@@ -43,7 +44,7 @@ export function mount(root) {
       <label>Open-string MIDI pitches (high to low)<input data-field="tuning" placeholder="64 59 55 50 45 40"></label>
       <label>Capo (frets)<input data-field="capo" type="number" min="0" max="12"></label>
       <label>Part name<input data-field="partName" maxlength="60"></label>
-      <label>Clef<select data-field="clef">${['treble','bass','alto','tenor','percussion'].map(value=>'<option>'+value+'</option>').join('')}</select></label>
+      <label>Clef<select data-field="clef">${Object.keys(clefs).map(value=>'<option>'+value+'</option>').join('')}</select></label>
       <div class="notation-pair"><label>Level<input type="range" data-field="gain" min="0" max="1" step=".01"></label><label>Pan<input type="range" data-field="pan" min="-1" max="1" step=".01"></label></div>
       <label>Sounding transposition<input type="number" data-field="transpose" min="-48" max="48"></label>
       <div class="notation-actions"><label class="notation-toggle"><input type="checkbox" data-field="mute"> Mute</label><label class="notation-toggle"><input type="checkbox" data-field="solo"> Solo</label></div>
@@ -58,6 +59,7 @@ export function mount(root) {
         <label>End repeat<select data-field="repeatEnd"><option value="0">Off</option><option value="2">Play twice</option><option value="3">Play three times</option><option value="4">Play four times</option></select></label>
       </details><details><summary>Layout and measure markings</summary>
         <label class="notation-toggle"><input type="checkbox" data-field="localKey"> Change key here</label>
+        <label>Clef change for this part<select data-field="localClef"><option value="">Inherit</option>${Object.keys(clefs).map(value=>'<option>'+value+'</option>').join('')}</select></label>
         <label>Rehearsal mark<input data-field="rehearsal" maxlength="16"></label>
         <label>End barline<select data-field="barline"><option value="single">Single</option><option value="double">Double</option><option value="final">Final</option></select></label>
         <label>Break before this measure<select data-field="breakBefore"><option value="">Automatic</option><option value="system">New system</option><option value="page">New page</option></select></label>
@@ -190,6 +192,7 @@ export function mount(root) {
     field('bpm').value = score.bpm;
     field('localKey').checked = current().key != null;
     field('key').value = current().key ?? score.key;
+    field('localClef').value = current().clefs?.[partId] ?? '';
     field('rehearsal').value = current().rehearsal ?? '';
     field('barline').value = current().barline ?? 'single';
     field('breakBefore').value = current().breakBefore ?? '';
@@ -538,7 +541,10 @@ export function mount(root) {
       if(score.parts.length<2) return;
       score.parts=score.parts.filter(item=>item.id!==partId);
       for(const item of score.parts) if(item.grandStaffOf===partId) delete item.grandStaffOf;
-      for(const measure of score.measures) measure.events=measure.events.filter(entry=>entry.partId!==partId);
+      for(const measure of score.measures) {
+        measure.events=measure.events.filter(entry=>entry.partId!==partId);
+        if(measure.clefs) delete measure.clefs[partId];
+      }
       partId=score.parts[0].id;
       selection={measure:current().id};
     }),
@@ -622,7 +628,7 @@ export function mount(root) {
     if(slot && !busy) {
       select(slot);
       const point=new DOMPoint(e.clientX,e.clientY).matrixTransform(slot.ownerSVGElement.getScreenCTM().inverse());
-      const base={treble:30,bass:18,alto:24,tenor:22,percussion:30}[part().clef];
+      const base=clefs[clefAt(score,part(),current())].bottom;
       const note=pitchAt(Math.max(0,Math.min(69,base+Math.round((+slot.dataset.top+36-point.y)/4.5))));
       const order=(current().key ?? score.key)<0?'BEADGCF':'FCGDAEB';
       if(order.slice(0,Math.abs(current().key ?? score.key)).includes(note.step)) note.alter=Math.sign(current().key ?? score.key);
@@ -643,6 +649,12 @@ export function mount(root) {
   field('key').onchange=()=>change(()=>{
     if(field('localKey').checked) current().key=+field('key').value;
     else score.key=+field('key').value;
+  });
+  field('localClef').onchange=()=>change(()=>{
+    const measure=current();
+    measure.clefs ??= {};
+    if(field('localClef').value) measure.clefs[partId]=field('localClef').value;
+    else delete measure.clefs[partId];
   });
   field('localKey').onchange=()=>change(()=>{
     if(field('localKey').checked) current().key=score.key;

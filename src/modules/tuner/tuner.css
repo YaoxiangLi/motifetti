@@ -230,3 +230,10 @@
 .tn-checklist[hidden] { display: none; }
 .tn-checklist button { border: 0; font-size: inherit; text-decoration: underline; }
 .tn-checklist button:disabled { opacity: .55; }
+
+.tn-setup {
+  margin: 8px 0 0;
+  color: #5d505c;
+  font-size: .875rem;
+  text-align: start;
+}

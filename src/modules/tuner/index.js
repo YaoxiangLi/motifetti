@@ -19,7 +19,7 @@ export function mount(root) {
     Custom: custom
   };
   root.innerHTML = `<section class="tn"><header><h1>Guitar tuner</h1><p>Find your pitch, one string at a time.</p></header>
-    <div class="tn-grid"><section class="tn-instrument"><div class="tn-top"><b>Pitch meter</b><span data-mic>Microphone off</span></div>
+    <div class="tn-grid"><section class="tn-instrument"><div class="tn-top"><b>Pitch meter</b><span data-mic>Microphone off</span></div><p class="tn-setup" data-setup></p>
     <div class="tn-screen"><span class="tn-sr" role="status" data-announcement></span><div data-note>—</div><strong data-quality>Ready to tune</strong><div class="tn-scale" aria-hidden="true"><i></i></div>
     <div class="tn-labels"><span>Flat</span><span>In tune</span><span>Sharp</span></div><output data-readout aria-live="off">— Hz · — cents</output></div>
     <div class="tn-strings"><svg class="tn-head" viewBox="0 0 124 148" aria-hidden="true">
@@ -112,6 +112,7 @@ export function mount(root) {
     el('progress').textContent = checkedStrings.size + ' of 6 strings checked';
     el('clear').disabled = checkedStrings.size === 0;
     root.querySelector('.tn-checklist').hidden = mode.value === 'Chromatic';
+    el('setup').textContent = preset.value + ' · A4 ' + cal.value + ' Hz';
     el('customlabel').hidden = preset.value !== 'Custom';
     if (tone) tone.frequency.setTargetAtTime(frequency(notes[selected], +cal.value), context.currentTime, .01);
   }

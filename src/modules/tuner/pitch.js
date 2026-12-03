@@ -4,7 +4,7 @@ export function detectPitch(samples, rate) {
   let energy = 0;
   for (const s of samples) energy += s * s;
   if (Math.sqrt(energy / samples.length) < 0.003) return null;
-  const difference = new Float64Array(window);
+  let previousRaw = 0, olderRaw = 0, previousNormalized = 1;
   let total = 0;
   for (let lag = 1; lag < window; lag++) {
     let value = 0;
@@ -13,24 +13,19 @@ export function detectPitch(samples, rate) {
       value += delta * delta;
     }
     total += value;
-    difference[lag] = total ? value * lag / total : 1;
+    const normalized = total ? value * lag / total : 1;
     const center = lag - 1;
-    if (center > rate / 1600 && difference[center] < 0.12 && difference[lag] >= difference[center]) {
+    if (center > rate / 1600 && previousNormalized < 0.12 && normalized >= previousNormalized) {
       // Refine the period on the raw difference curve to avoid CMND interpolation bias.
-      const raw = offset => {
-        let sum = 0;
-        for (let i = 0; i < window; i++) sum += (samples[i] - samples[i + offset]) ** 2;
-        return sum;
-      };
-      const a = raw(center - 1),
-        b = raw(center),
-        c = raw(center + 1);
-      const shift = (a - c) / (2 * (a - 2 * b + c));
+      const shift = (olderRaw - value) / (2 * (olderRaw - 2 * previousRaw + value));
       return {
         hz: rate / (center + (Number.isFinite(shift) ? shift : 0)),
-        confidence: 1 - difference[center]
+        confidence: 1 - previousNormalized
       };
     }
+    olderRaw = previousRaw;
+    previousRaw = value;
+    previousNormalized = normalized;
   }
   return null;
 }
@@ -50,6 +45,10 @@ export class PitchTracker {
 }
 export const tunings = {
   'Standard E': [40, 45, 50, 55, 59, 64],
+  'Drop C': [36, 43, 48, 53, 57, 62],
+  'Double Drop D': [38, 45, 50, 55, 59, 62],
+  'Open E': [40, 47, 52, 56, 59, 64],
+  'Open A': [40, 45, 52, 57, 61, 64],
   'Drop D': [38, 45, 50, 55, 59, 64],
   'Half-step down': [39, 44, 49, 54, 58, 63],
   'Whole-step down': [38, 43, 48, 53, 57, 62],

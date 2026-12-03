@@ -1,4 +1,4 @@
-import { pulseDuration, position, sounds, audiblePulse } from './rhythm.js';
+import { pulseDuration, stepSeconds, position, sounds, audiblePulse } from './rhythm.js';
 export function click(context, at, voice, gain, role = 1) {
   const [type, frequency, length] = sounds[voice];
   const osc = context.createOscillator();
@@ -38,9 +38,10 @@ export class Scheduler {
       const now = this.context.currentTime;
       if (this.next < now) {
         const interval = pulseDuration(this.settings);
-        const skipped = Math.ceil((now - this.next) / interval);
+        const skipped = 2 * Math.floor((now - this.next) / (2 * interval));
         this.index += skipped;
         this.next += skipped * interval;
+        while (this.next < now) this.next += stepSeconds(this.settings, this.index++);
       }
       while (this.running && this.next < now + .12) {
         this.beforePulse(this.next);
@@ -58,8 +59,7 @@ export class Scheduler {
           index: this.index,
           at: this.next
         });
-        this.index++;
-        this.next += pulseDuration(this.settings);
+        this.next += stepSeconds(this.settings, this.index++);
       }
       this.flush();
       if (this.running) this.timer = setTimeout(schedule, 25);

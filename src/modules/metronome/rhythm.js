@@ -13,6 +13,8 @@ export const defaults = {
   accents: [2, 1, 1, 1],
   volume: .55,
   muted: false,
+  swing: 50,
+  silentEvery: 0,
   crossRhythm: false,
   voices: ['Classic click', 'Woodblock', 'Soft click']
 };
@@ -21,6 +23,19 @@ export const pulseDuration = ({
   bpm,
   division
 }) => 60 / bpm / division;
+// Swing redistributes time within a pair while preserving its total duration.
+export function stepSeconds(settings, index) {
+  const straight = pulseDuration(settings);
+  if (settings.division % 2) return straight;
+  const first = (settings.swing ?? 50) / 100;
+  return straight * 2 * (index % 2 ? 1 - first : first);
+}
+export function barNumber(index, settings) {
+  return 1 + Math.floor(index / (settings.beats * settings.division));
+}
+export function isSilentBar(index, settings) {
+  return Boolean(settings.silentEvery && barNumber(index, settings) % settings.silentEvery === 0);
+}
 export function position(index, {
   beats,
   division
@@ -74,6 +89,7 @@ export function audiblePulse(index, settings) {
     beat,
     sub
   } = position(index, settings);
+  if (isSilentBar(index, settings)) return null;
   const accent = settings.accents[beat] ?? 1;
   if (!sub) return accent ? accent === 2 ? 0 : 1 : null;
   if (settings.crossRhythm && settings.beats === 4 && settings.division === 3 && index % 4 !== 0) return null;

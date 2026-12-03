@@ -27,15 +27,21 @@ export function mount(root) {
       <path d="M43 148v-30L28 98l-4-72Q24 17 34 15L59 5q3-2 7 0l25 10q10 2 9 11l-4 72-15 20v30" fill="#e99189" stroke="#502645" stroke-width="4"/>
       <path d="M44 119h36" stroke="#fff0b8" stroke-width="9"/><g fill="none" stroke="#502645" stroke-width="1.5"><path d="M37 88l12 31v29m-13-85 18 56v29M38 35l21 84v29m28-60-12 31v29m13-85-18 56v29m16-113-21 84v29"/></g>
       <g fill="#502645"><circle cx="37" cy="88" r="4"/><circle cx="36" cy="63" r="4"/><circle cx="38" cy="35" r="4"/><circle cx="87" cy="88" r="4"/><circle cx="88" cy="63" r="4"/><circle cx="86" cy="35" r="4"/></g></svg><div class="tn-pad" aria-label="Guitar strings"></div></div><p data-string></p>
+    <div class="tn-checklist"><span data-progress>0 of 6 strings checked</span><button data-clear type="button">Reset checkmarks</button></div>
     <button class="tn-primary" data-start>Start tuning</button><p role="status" data-status>Allow microphone access when prompted. Audio stays on your device.</p></section>
     <section class="tn-settings"><h2>Tuner settings</h2>
     <label>Mode<select data-mode><option>Automatic</option><option>String by string</option><option>Chromatic</option></select></label>
     <label>Tuning<select data-preset></select></label><label hidden data-customlabel>Strings from low to high<input data-custom placeholder="E2 A2 D3 G3 B3 E4"></label>
     <label>Reference pitch (A4, Hz)<input data-cal type="number" min="430" max="450" value="440"></label>
+    <label>In-tune tolerance<select data-tolerance><option value="2">Fine · ±2 cents</option><option value="4">Standard · ±4 cents</option><option value="8">Relaxed · ±8 cents</option></select></label>
     <label>Audio input<select data-device><option value="">Default microphone</option></select></label>
     <hr><h2>Reference tone</h2><label>Volume<input type="range" min="0" max="100" data-volume></label><button data-ref>Play reference tone</button>
     </section></div></section>`;
-  const el = name => root.querySelector('[data-' + name + ']');
+  const controls = new Map();
+  const el = name => {
+    if (!controls.has(name)) controls.set(name, root.querySelector('[data-' + name + ']'));
+    return controls.get(name);
+  };
   const mode = el('mode'),
     preset = el('preset'),
     cal = el('cal'),
@@ -47,6 +53,7 @@ export function mount(root) {
   preset.value = Object.hasOwn(choices, prefs.tuning) ? prefs.tuning : 'Standard E';
   if ([...mode.options].some(o => o.value === prefs.mode)) mode.value = prefs.mode;
   cal.value = prefs.cal >= 430 && prefs.cal <= 450 ? prefs.cal : 440;
+  el('tolerance').value = [2,4,8].includes(prefs.tolerance) ? prefs.tolerance : 4;
   volume.value = prefs.volume ?? 35;
   el('custom').value = custom.map(noteName).join(' ');
   let selected = 0,
@@ -63,6 +70,15 @@ export function mount(root) {
     listening = false,
     pending = false;
   const tracker = new PitchTracker();
+  const checkedStrings = new Set();
+  let steadySince = null, steadyString = null;
+  function resetCheckmarks() {
+    checkedStrings.clear();
+    steadySince = null;
+    steadyString = null;
+    strings();
+  }
+  el('clear').onclick = resetCheckmarks;
   function stopTone() {
     toneToken++;
     if (tone) {
@@ -78,12 +94,11 @@ export function mount(root) {
     pad.replaceChildren(...notes.map((n, i) => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.textContent = noteName(n);
+      b.textContent = (checkedStrings.has(i) ? '✓ ' : '') + noteName(n);
       b.title = 'String ' + (6 - i);
-      b.setAttribute('aria-label', 'String ' + (6 - i) + ', ' + noteName(n));
+      b.setAttribute('aria-label', 'String ' + (6 - i) + ', ' + noteName(n) + (checkedStrings.has(i) ? ', checked' : ''));
       b.setAttribute('aria-pressed', String(i === selected));
       b.onclick = () => {
-        stopTone();
         selected = i;
         mode.value = 'String by string';
         prefs.mode = mode.value;
@@ -93,12 +108,17 @@ export function mount(root) {
       };
       return b;
     }));
-    el('string').textContent = 'String ' + (6 - selected) + ' · ' + noteName(notes[selected]);
+    el('string').textContent = 'String ' + (6 - selected) + ' · ' + noteName(notes[selected]) + ' · ' + frequency(notes[selected], +cal.value).toFixed(2) + ' Hz';
+    el('progress').textContent = checkedStrings.size + ' of 6 strings checked';
+    el('clear').disabled = checkedStrings.size === 0;
+    root.querySelector('.tn-checklist').hidden = mode.value === 'Chromatic';
     el('customlabel').hidden = preset.value !== 'Custom';
     if (tone) tone.frequency.setTargetAtTime(frequency(notes[selected], +cal.value), context.currentTime, .01);
   }
   function resetMeter() {
+    steadySince = null;
     el('note').textContent = '—';
+    el('quality').removeAttribute('data-direction');
     el('quality').textContent = listening ? 'Play a single string' : 'Ready to tune';
     el('announcement').textContent = '';
     el('readout').textContent = '— Hz · — cents';
@@ -119,7 +139,18 @@ export function mount(root) {
     }
     const cents = Math.round(100 * (pitch - (mode.value === 'Chromatic' ? Math.round(pitch) : notes[selected])));
     el('note').textContent = noteName(Math.round(pitch));
-    el('quality').textContent = Math.abs(cents) <= 4 ? 'In tune' : cents < 0 ? 'Flat' : 'Sharp';
+    el('quality').textContent = Math.abs(cents) <= +el('tolerance').value ? 'In tune' : cents < 0 ? 'Flat · tune up ↑' : 'Sharp · tune down ↓';
+    el('quality').dataset.direction = Math.abs(cents) <= +el('tolerance').value ? 'center' : 'adjust';
+    if (mode.value !== 'Chromatic' && Math.abs(cents) <= +el('tolerance').value) {
+      if (steadySince === null || steadyString !== selected) {
+        steadyString = selected;
+        steadySince = performance.now();
+      }
+      if (performance.now() - steadySince >= 450 && !checkedStrings.has(selected)) {
+        checkedStrings.add(selected);
+        strings();
+      }
+    } else steadySince = null;
     const description = el('note').textContent + ', ' + el('quality').textContent;
     if (el('announcement').textContent !== description) el('announcement').textContent = description;
     el('readout').textContent = hz.toFixed(2) + ' Hz · ' + (cents > 0 ? '+' : '') + cents + ' cents';
@@ -191,9 +222,9 @@ export function mount(root) {
       el('start').textContent = 'Stop tuning';
       devices();
       resetMeter();
+      let samples = new Float32Array(analyser.fftSize);
       function sample() {
         if (token !== generation) return;
-        const samples = new Float32Array(analyser.fftSize);
         analyser.getFloatTimeDomainData(samples);
         if (worker) worker.postMessage({
           samples,
@@ -209,7 +240,8 @@ export function mount(root) {
         });
         worker.onmessage = e => {
           if (token === generation) {
-            display(e.data);
+            samples = e.data.samples;
+            display(e.data.result);
             timer = setTimeout(sample, 35);
           }
         };
@@ -217,6 +249,7 @@ export function mount(root) {
           if (token === generation) {
             worker.terminate();
             worker = null;
+            if (!samples.byteLength) samples = new Float32Array(analyser.fftSize);
             sample();
           }
         };
@@ -259,15 +292,16 @@ export function mount(root) {
     save();
     if (tone) gain.gain.setTargetAtTime(+volume.value / 400, context.currentTime, .02);
   };
-  mode.onchange = preset.onchange = cal.onchange = () => {
+  el('tolerance').onchange = mode.onchange = preset.onchange = cal.onchange = () => {
     cal.value = Math.max(430, Math.min(450, Number(cal.value) || 440));
     Object.assign(prefs, {
+      tolerance: +el('tolerance').value,
       cal: +cal.value,
       mode: mode.value,
       tuning: preset.value
     });
     save();
-    strings();
+    resetCheckmarks();
     resetMeter();
   };
   el('custom').onchange = e => {
@@ -280,7 +314,7 @@ export function mount(root) {
     choices.Custom = values;
     prefs.custom = values;
     save();
-    strings();
+    resetCheckmarks();
     resetMeter();
   };
   device.onchange = () => {

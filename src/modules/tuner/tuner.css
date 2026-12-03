@@ -200,3 +200,33 @@
 @media (max-width:720px) {
   .tn-grid { grid-template-columns: minmax(0,1fr); }
 }
+
+.tn-screen {
+  border: 1px solid #a5cdc0;
+  background: #e1f4eb;
+}
+.tn [data-quality] {
+  display: inline-block;
+  padding: 5px 14px;
+  border-radius: 18px;
+}
+.tn [data-direction=center] { color: #fff; background: #19634f; }
+.tn [data-direction=adjust] { color: #59234f; background: #fff0b8; }
+.tn-scale::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 50%;
+  border-left: 2px solid #186450;
+}
+.tn-pad button[aria-pressed=true] {
+  color: #fff;
+  background: var(--plum);
+}
+.tn-top [data-mic], .tn [data-string] {
+  font-family: ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+.tn-checklist { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin: 12px 0; font-size: .85rem; }
+.tn-checklist[hidden] { display: none; }
+.tn-checklist button { border: 0; font-size: inherit; text-decoration: underline; }
+.tn-checklist button:disabled { opacity: .55; }

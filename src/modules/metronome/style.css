@@ -1,0 +1,250 @@
+.metro {
+  color: #38243b;
+  padding-block: 28px 48px;
+}
+.metro header {
+  margin-bottom: 24px;
+}
+.metro h1 {
+  font-size: clamp(2.3rem,6vw,4rem);
+  letter-spacing: -.065em;
+  margin: 0;
+}
+.metro p {
+  margin: .4em 0 1em;
+}
+.metro-grid {
+  display: grid;
+  grid-template-columns: minmax(0,1.5fr) minmax(0,1fr);
+  gap: 18px;
+  align-items: start;
+  margin-bottom: 18px;
+}
+.metro-pad,.m-panel {
+  border: 1px solid #d9d1c7;
+  border-radius: 20px;
+  padding: clamp(16px,3vw,32px);
+  background: #fffdf8;
+}
+.metro-pad {
+  text-align: center;
+  background: #fff0b8;
+}
+.metro .metro-status,.m-controls,.m-actions,.m-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.metro-status {
+  justify-content: space-between;
+}
+.metro-status span {
+  font-size: .85rem;
+}
+.m-controls {
+  justify-content: center;
+  gap: clamp(8px,3vw,32px);
+  margin: 24px 0;
+}
+.metro button,.metro select,.metro input:not([type=checkbox]) {
+  font: inherit;
+  color: inherit;
+}
+.metro button {
+  background: #fffdf7;
+  border: 1px solid #bdb2af;
+  border-radius: 9px;
+  padding: 10px 14px;
+  min-height: 42px;
+  cursor: pointer;
+}
+.metro button:hover {
+  background: #ffebcd;
+}
+.metro button:disabled {
+  opacity: .5;
+  cursor: default;
+}
+.m-controls button {
+  border-radius: 50%;
+  width: 44px;
+  font-size: 1.25rem;
+}
+.m-dial {
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  width: clamp(150px,22vw,225px);
+  aspect-ratio: 1;
+  border: 9px solid #59234f;
+  outline: 1px solid #59234f;
+  outline-offset: 4px;
+  border-radius: 50%;
+  background: #fffaf0;
+  touch-action: none;
+  user-select: none;
+  cursor: ns-resize;
+}
+.m-dial:before {
+  content: '';
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ee7e82;
+  left: calc(50% - 6px);
+  top: -10px;
+  transform-origin: 6px calc(clamp(150px,22vw,225px)/2 + 1px);
+  transform: rotate(var(--turn));
+  pointer-events: none;
+}
+.metro .m-dial input {
+  border: 0;
+  background: transparent;
+  text-align: center;
+  appearance: textfield;
+  width: 3.3ch;
+  padding: 0;
+  min-height: 0;
+  font-weight: 750;
+  font-size: clamp(42px,7vw,72px);
+  letter-spacing: -.08em;
+  line-height: 1.1;
+}
+.m-dial input::-webkit-inner-spin-button {
+  display: none;
+}
+.m-dial b {
+  font: 700 .75rem monospace;
+  letter-spacing: .12em;
+}
+.m-dial span {
+  font-size: .8rem;
+  margin-top: 8px;
+}
+.metro #m-beats,.metro #m-subs {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 12px 0;
+}
+.metro #m-beats button {
+  border-radius: 50%;
+  width: 36px;
+  min-height: 36px;
+  padding: 4px;
+  background: #fffaed;
+}
+.metro #m-beats [data-accent="2"] {
+  background: #ee7e82;
+}
+.metro #m-beats [data-accent="0"] {
+  border-style: dashed;
+  color: #645d58;
+}
+.metro #m-beats .pulse,.metro #m-subs .pulse {
+  background: #59234f;
+  color: white;
+}
+.metro #m-subs i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #cbbd9b;
+}
+.m-actions,.m-row {
+  flex-wrap: wrap;
+}
+.metro-pad .m-actions {
+  justify-content: center;
+  margin: 20px 0 12px;
+}
+.metro .m-primary,.metro #m-session {
+  background: #59234f;
+  color: white;
+  border-color: #59234f;
+}
+.m-panel h2 {
+  font-size: 1.4rem;
+  margin: 0 0 16px;
+}
+.m-panel label {
+  display: block;
+  font-weight: 600;
+  font-size: .87rem;
+  margin-bottom: 12px;
+}
+.m-panel input:not([type=checkbox]),.m-panel select {
+  display: block;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #bdb2af;
+  border-radius: 6px;
+  margin-top: 4px;
+  background: #fff;
+}
+.m-panel input[type=range] {
+  accent-color: #59234f;
+}
+.m-row label {
+  flex: 1 1 98px;
+}
+.metro aside {
+  display: grid;
+  gap: 14px;
+}
+.m-panel small,.metro-pad small {
+  line-height: 1.5;
+  color: #5d505c;
+}
+.m-panel summary {
+  cursor: pointer;
+  font-weight: bold;
+}
+.m-panel[open] summary {
+  margin-bottom: 16px;
+}
+.m-panel fieldset {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+.m-panel progress {
+  width: 100%;
+  accent-color: #0f7977;
+}
+.m-panel label[hidden] {
+  display: none;
+}
+.metro :focus-visible {
+  outline: 3px solid #206d9b;
+  outline-offset: 2px;
+}
+@media(max-width:720px) {
+  .metro-grid {
+    grid-template-columns: 1fr;
+  }
+  .metro-pad,.m-panel {
+    padding: 17px;
+  }
+}
+
+.metro-grid > *, .m-row > *, .m-panel fieldset {
+  min-width: 0;
+}
+.metro button, .metro #m-beats button, .metro select, .m-panel summary {
+  min-height: 44px;
+}
+.metro #m-beats button {
+  width: 44px;
+}
+.m-panel summary { align-content: center; }
+@media (max-width:1024px) {
+  .m-panel select, .m-panel input:not([type=checkbox]) { font-size: 16px; }
+}
+@media (max-width:380px) {
+  .m-controls { gap: 8px; }
+  .m-dial { width: 140px; }
+}

@@ -29,8 +29,9 @@ export class Scheduler {
     this.index = 0;
     this.queue = [];
   }
-  start() {
+  start(index = this.index) {
     if (this.running) return;
+    this.index = index;
     this.running = true;
     this.next = this.context.currentTime + .045;
     const schedule = () => {
@@ -44,8 +45,7 @@ export class Scheduler {
         while (this.next < now) this.next += stepSeconds(this.settings, this.index++);
       }
       while (this.running && this.next < now + .12) {
-        this.beforePulse(this.next);
-        if (!this.running) break;
+        if (this.beforePulse(this.next) === false || !this.running) break;
         const {
           beat,
           sub

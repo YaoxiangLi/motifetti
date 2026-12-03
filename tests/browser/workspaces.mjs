@@ -15,6 +15,7 @@ const types = {
   '.css': 'text/css',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
   '.woff2': 'font/woff2'
 };
 const server = createServer(async (req, res) => {
@@ -87,6 +88,55 @@ try {
   await page.goto(origin + prefix);
   await page.locator('.cards a').first().waitFor();
   await screenshot('dashboard');
+  const render = await page.evaluate(async () => {
+    const moduleUrl = [...performance.getEntriesByType('resource')].find(entry =>
+      entry.name.endsWith('/src/app/app.js'))?.name;
+    if (!moduleUrl) return null;
+    const {click} = await import(new URL('../modules/metronome/scheduler.js', moduleUrl));
+    const {audiblePulse, stepSeconds, defaults} = await import(new URL('../modules/metronome/rhythm.js', moduleUrl));
+    const audio = new OfflineAudioContext(1, 48000 * 5, 48000);
+    const settings = {...defaults, division: 2, bpm: 120, swing:60, silentEvery:2};
+    const expected = [];
+    let at = .1;
+    for (let index = 0; index < 16; index++) {
+      const role = audiblePulse(index, settings);
+      if (role !== null) {
+        click(audio, at, settings.voices[role], settings.volume, role);
+        expected.push(at);
+      }
+      at += stepSeconds(settings, index);
+    }
+    const samples = (await audio.startRendering()).getChannelData(0);
+    const hits = [];
+    let last = -48000;
+    for(let i = 0; i < samples.length; i++) {
+      if (Math.abs(samples[i]) > .001 && i - last > 4800) {
+        hits.push(i / 48000);
+        last = i;
+      }
+    }
+    return {hits, expected};
+  });
+  if (render) {
+    assert.equal(render.hits.length, render.expected.length);
+    render.hits.forEach((hit, index) => assert.ok(Math.abs(hit - render.expected[index]) < .005));
+  }
+  const offline = await browser.newContext({permissions: ['microphone']});
+  try {
+    const cachedPage = await offline.newPage();
+    await cachedPage.goto(origin + prefix);
+    await cachedPage.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    await offline.setOffline(true);
+    await cachedPage.goto(origin + prefix + '#metronome');
+    await cachedPage.reload();
+    await cachedPage.locator('#m-bpm').waitFor();
+    await cachedPage.getByRole('navigation').getByText('Guitar Tuner').click();
+    await cachedPage.locator('[data-start]').waitFor();
+    await cachedPage.locator('[data-start]').click();
+    await cachedPage.waitForFunction(() => document.querySelector('[data-note]')?.textContent === 'A2');
+  } finally {
+    await offline.close();
+  }
   await page.locator('nav [href="#metronome"]').click();
   await page.locator('#m-play').click();
   await page.getByText('Playing', {
@@ -95,6 +145,12 @@ try {
   await page.locator('#m-bpm').fill('136');
   await page.locator('#m-bpm').press('Tab');
   await page.getByRole('button',{name:'6/8',exact:true}).click();
+  await page.locator('#m-pulse').selectOption('dotted');
+  assert.match(await page.locator('#m-meter').textContent(), /Dotted quarter/);
+  await page.locator('#m-pulse').selectOption('unit');
+  await page.getByRole('button',{name:'7/8',exact:true}).click();
+  await page.locator('#m-group').selectOption('2+2+3');
+  assert.equal(await page.locator('#m-beats [data-accent="2"]').count(), 3);
   assert.equal(await page.locator('#m-unit').inputValue(), '8');
   await page.locator('#m-div').selectOption('2');
   await page.locator('#m-swing').selectOption('60');

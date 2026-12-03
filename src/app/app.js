@@ -53,3 +53,14 @@ document.querySelector('.skip').onclick = e => {
   root.focus();
 };
 route();
+
+if ('serviceWorker' in navigator && !import.meta.env?.DEV) {
+  const localStatus = document.querySelector('.local');
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    localStatus.lastChild.textContent = ' Offline ready';
+  });
+  if (navigator.serviceWorker.controller) localStatus.lastChild.textContent = ' Offline ready';
+  navigator.serviceWorker.register('./sw.js').catch(error => {
+    console.warn('Motifetti offline setup failed.', error);
+  });
+}

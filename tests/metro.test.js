@@ -130,3 +130,24 @@ test('swing keeps beat duration and gap training mutes complete bars', async () 
   assert.equal(audiblePulse(16,settings),0);
   assert.equal(stepSeconds({...settings,division:3},1),1/6);
 });
+
+test('6/8 preserves existing eighth-note timing and supports two dotted-quarter beats', async () => {
+  const {groupedAccents, stepSeconds, audiblePulse} = await import('../src/modules/metronome/rhythm.js');
+  const settings = {...demoPresets[0].settings, bpm:60, beats:6, unit:8};
+  assert.equal(6 * stepSeconds(settings, 0), 6);
+  settings.dottedPulse = true;
+  settings.accents = groupedAccents([3, 3]);
+  assert.equal(6 * stepSeconds(settings, 0), 2);
+  assert.deepEqual(Array.from({length:6}, (_, index) => audiblePulse(index, settings)), [0,1,1,0,1,1]);
+  assert.deepEqual(groupedAccents([2,2,3]), [2,1,2,1,2,1,1]);
+  assert.deepEqual(groupedAccents([3,2,2]), [2,1,1,2,1,2,1]);
+});
+
+test('count-in wraps to normal beat positions and bypasses gap bars', async () => {
+  const {audiblePulse} = await import('../src/modules/metronome/rhythm.js');
+  const settings = {...demoPresets[0].settings, silentEvery:2};
+  assert.deepEqual(position(-4, settings), {beat:0, sub:0});
+  assert.deepEqual(position(-1, settings), {beat:3, sub:0});
+  assert.equal(audiblePulse(-4, settings), 0);
+  assert.equal(audiblePulse(4, settings), null);
+});

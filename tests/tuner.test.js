@@ -43,3 +43,26 @@ test('clean tones and noise floor', () => {
   });
   assert.equal(detectPitch(noise, 48000), null);
 });
+
+test('decaying plucks across standard and dropped tunings retain the fundamental', () => {
+  const rate = 48000;
+  for (const midi of [36, 40, 45, 59, 64]) {
+    for (const offset of [-14, 8]) {
+      const hz = frequency(midi + offset / 100);
+      for (const amplitude of [.025, .18]) {
+        const frame = Float32Array.from({length:4096}, (_, i) => {
+          const t = i / rate;
+          const phase = 2 * Math.PI * t * hz;
+          return amplitude * (
+            Math.exp(-t * 5) * Math.sin(phase) +
+            1.35 * Math.exp(-t * 10) * Math.sin(phase * 2) +
+            .55 * Math.exp(-t * 15) * Math.sin(phase * 3)
+          );
+        });
+        const result = detectPitch(frame, rate);
+        assert.ok(result, 'pitch found for MIDI note ' + midi);
+        assert.ok(Math.abs(1200 * Math.log2(result.hz / hz)) < 2);
+      }
+    }
+  }
+});

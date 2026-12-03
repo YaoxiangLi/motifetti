@@ -10,6 +10,7 @@ export const defaults = {
   beats: 4,
   unit: 4,
   division: 1,
+  dottedPulse: false,
   accents: [2, 1, 1, 1],
   volume: .55,
   muted: false,
@@ -21,8 +22,16 @@ export const defaults = {
 export const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 export const pulseDuration = ({
   bpm,
-  division
-}) => 60 / bpm / division;
+  division,
+  dottedPulse
+}) => 60 / bpm / division / (dottedPulse ? 3 : 1);
+export function pulsesPerBar({beats, division}) {
+  return beats * division;
+}
+
+export function groupedAccents(groups) {
+  return groups.flatMap(length => Array.from({length}, (_, index) => index === 0 ? 2 : 1));
+}
 // Swing redistributes time within a pair while preserving its total duration.
 export function stepSeconds(settings, index) {
   const straight = pulseDuration(settings);
@@ -31,15 +40,17 @@ export function stepSeconds(settings, index) {
   return straight * 2 * (index % 2 ? 1 - first : first);
 }
 export function barNumber(index, settings) {
-  return 1 + Math.floor(index / (settings.beats * settings.division));
+  return 1 + Math.floor(index / (pulsesPerBar(settings)));
 }
 export function isSilentBar(index, settings) {
-  return Boolean(settings.silentEvery && barNumber(index, settings) % settings.silentEvery === 0);
+  return Boolean(index >= 0 && settings.silentEvery && barNumber(index, settings) % settings.silentEvery === 0);
 }
 export function position(index, {
   beats,
   division
 }) {
+  const length = beats * division;
+  index = ((index % length) + length) % length;
   return {
     beat: Math.floor(index / division) % beats,
     sub: index % division

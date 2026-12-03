@@ -12,9 +12,9 @@ Together, Motifetti embodies our vision of a playful collection of tools that br
 
 ## Practice tools
 
-- **Metronome.** Start playback, drag the dial vertically, type a tempo, or tap a pulse. Choose 1–16 beats per bar, a beat unit, and up to eight subdivisions. Select the Polyrhythm Practice preset for a three-against-four exercise. Choose a common meter in one tap. Use swing on even subdivisions or gap training to silence every second, third, or fifth bar. Click beat numbers to cycle their accents. Assign and preview five synthesized sounds independently for accents, normal beats and subdivisions. Space controls playback, T taps tempo and the arrow keys adjust BPM.
+- **Metronome.** Start playback, drag the dial vertically, type a tempo, or tap a pulse. Choose 1–16 beats per bar, a beat unit, and up to eight subdivisions. Select the Polyrhythm Practice preset for a three-against-four exercise. Choose a common meter in one tap. In 6/8, select eighth-note or dotted-quarter BPM. Use preset accent groups in 5/8 and 7/8. Use swing on even subdivisions or gap training to silence every second, third, or fifth bar. Click beat numbers to cycle their accents. Assign and preview five synthesized sounds independently for accents, normal beats and subdivisions. Space controls playback, T taps tempo and the arrow keys adjust BPM.
 - **Presets.** Play a demonstration preset or save your own tempo, meter, pattern and sound settings. Use the name field and Save changes to rename or update a preset. Duplicate, delete or reorder presets in the local playlist.
-- **Practice sessions.** Automator moves between start and end tempos over a duration. Warmup holds each stage for a configured number of seconds. Pause and resume from the session controls or stop from the main transport.
+- **Practice sessions.** Automator moves between start and end tempos over a duration. Warmup holds each stage for a configured number of seconds. Add an optional one- or two-bar count-in. Pause and resume from the session controls or stop from the main transport.
 - **Guitar tuner.** Start tuning and grant microphone permission. Pluck one string at a time. Read the note, frequency and cents, or follow the flat/in-tune/sharp meter. Select a string manually, tune chromatically, or choose a six-string tuning. Eleven supplied tunings and a custom note list support alternate setups. A string held within the selected tolerance for 450 ms earns a checkmark. Adjust A4 from 430 to 450 Hz, switch microphones, or play a reference tone.
 
 ## Run locally
@@ -48,7 +48,7 @@ Open the HTTPS address shown in Pages settings. Check that its metronome starts,
 
 ## Privacy and offline use
 
-Microphone analysis, synthesized audio and preset storage stay on the device. Motifetti has no account, analytics, uploads or runtime CDN. Clearing site data removes saved settings and presets. Offline installation and an app-shell cache are scheduled for V1.1.
+Microphone analysis, synthesized audio and preset storage stay on the device. Motifetti has no account, analytics, uploads or runtime CDN. Clearing site data removes saved settings and presets. After an online visit, wait for **Offline ready** in the header before going offline. Open either tool from the dashboard or add Motifetti to your Home Screen. On iPhone and iPad, use Safari’s Share menu and **Add to Home Screen**. On browsers that expose installation, use the browser’s install menu. Keep microphone permission enabled for tuning. Updates become active after all tabs and installed windows from the previous release close.
 
 ## Project guide
 
@@ -68,8 +68,7 @@ Read the [architecture](docs/ARCHITECTURE.md), [audio implementation](docs/AUDIO
 The ES modules also run directly from a static host. When npm installation is unavailable, create an equivalent unbundled distribution from the project root:
 
 ```sh
-mkdir -p dist
-cp -R index.html src public/. dist/
+npm run build:static
 ```
 
 Serve that directory over HTTPS or localhost.

@@ -2,6 +2,14 @@
 
 **A little something for every musician.** Motifetti is a local-first browser music toolkit. Open the dashboard and select a practice tool. The six planned modules appear on the dashboard with their release status.
 
+### Why Motifetti?
+
+**Motifetti** is a blend of *motif* and *confetti*.
+
+A **motif** is a recurring musical idea or visual pattern, while **confetti** represents color, creativity, and celebration.
+
+Together, Motifetti embodies our vision of a playful collection of tools that brings musical ideas together and makes exploring, practicing, and creating music more joyful.
+
 ## Practice tools
 
 - **Metronome.** Start playback, drag the dial vertically, type a tempo, or tap a pulse. Choose 1–16 beats per bar, a beat unit, and up to eight subdivisions. Select the Polyrhythm Practice preset for a three-against-four exercise. Click beat numbers to cycle their accents. Assign and preview five synthesized sounds independently for accents, normal beats and subdivisions. Space controls playback, T taps tempo and the arrow keys adjust BPM.

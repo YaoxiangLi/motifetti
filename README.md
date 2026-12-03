@@ -1,0 +1,67 @@
+# Motifetti
+
+**A little something for every musician.** Motifetti is a local-first browser music toolkit. Open the dashboard and select a practice tool. The six planned modules appear on the dashboard with their release status.
+
+## Practice tools
+
+- **Metronome.** Start playback, drag the dial vertically, type a tempo, or tap a pulse. Choose 1–16 beats per bar, a beat unit, and up to eight subdivisions. Select the Polyrhythm Practice preset for a three-against-four exercise. Click beat numbers to cycle their accents. Assign and preview five synthesized sounds independently for accents, normal beats and subdivisions. Space controls playback, T taps tempo and the arrow keys adjust BPM.
+- **Presets.** Play a demonstration preset or save your own tempo, meter, pattern and sound settings. Use the name field and Save changes to rename or update a preset. Duplicate, delete or reorder presets in the local playlist.
+- **Practice sessions.** Automator moves between start and end tempos over a duration. Warmup holds each stage for a configured number of seconds. Pause and resume from the session controls or stop from the main transport.
+- **Guitar tuner.** Start tuning and grant microphone permission. Pluck one string at a time. Read the note, frequency and cents, or follow the flat/in-tune/sharp meter. Select a string manually, tune chromatically, or choose a six-string tuning. Seven supplied tunings and a custom note list support alternate setups. Adjust A4 from 430 to 450 Hz, switch microphones, or play a reference tone.
+
+## Run locally
+
+Use Node 22.12 or later and npm. From the repository root run:
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the local URL printed by Vite. Microphone access requires HTTPS or localhost, a connected input and browser permission. Use a modern browser supporting ES modules, Web Audio, MediaDevices and IndexedDB. A pitch-detection fallback works without module workers.
+
+## Build and check
+
+```sh
+npm test
+npm run build
+npm run preview
+npx playwright install chromium
+npm run test:browser
+```
+
+The production site is in `dist/`. The browser suite serves it at `/motifetti/` and captures workspace screenshots in `test-results/screenshots/`.
+
+## GitHub Pages
+
+Publish a release manually from a dedicated `gh-pages` branch. Copy the **contents** of `dist/`, including the hidden `.nojekyll` file, into the root of that branch and commit them. Select **Settings → Pages → Deploy from a branch → gh-pages → /(root)** and save. Keep development on your usual branch. Publish updates by committing a fresh copy of the release files to the Pages branch.
+
+Open the HTTPS address shown in Pages settings. Check that its metronome starts, the tuner requests microphone permission after tapping Start tuning, and direct links ending in `#tuner` or `#metronome` survive a reload.
+
+## Privacy and offline use
+
+Microphone analysis, synthesized audio and preset storage stay on the device. Motifetti has no account, analytics, uploads or runtime CDN. Clearing site data removes saved settings and presets. Offline installation and an app-shell cache are scheduled for V1.1.
+
+## Project guide
+
+| Location | Responsibility |
+|---|---|
+| `src/app`, `src/art`, `src/styles` | Navigation, dashboard, original illustrations and shared styles |
+| `src/core/audio.js` | Gesture-unlocked shared audio context |
+| `src/modules/metronome` | Transport, synthesis, rhythm, presets and practice |
+| `src/modules/tuner` | Capture, pitch worker, tuning calculations and display |
+| `src/music/model`, `src/formats` | Versioned score foundation and adapter discovery |
+| `tests` | Local unit and browser checks |
+
+Read the [architecture](docs/ARCHITECTURE.md), [audio implementation](docs/AUDIO_ENGINE.md), [roadmap](docs/ROADMAP.md), [compatibility matrix](docs/FORMAT_COMPATIBILITY.md) and [third-party notices](docs/THIRD_PARTY_NOTICES.md).
+
+### Dependency-free static build
+
+The ES modules also run directly from a static host. When npm installation is unavailable, create an equivalent unbundled distribution from the project root:
+
+```sh
+mkdir -p dist
+cp -R index.html src public/. dist/
+```
+
+Serve that directory over HTTPS or localhost.

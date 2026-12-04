@@ -333,14 +333,14 @@ try {
   await tabs.locator('[data-field=tech-bend]').fill('2');
   await tabs.locator('[data-field=tech-bend]').press('Tab');
   await tabs.locator('[data-field=tech-vibrato]').selectOption('wide');
-  await tabs.locator('.tab-technique').getByText(/P.M. bend 2 vib./).waitFor();
+  assert.match(await tabs.locator('.tab-position title').first().textContent(),/P.M. bend 2 vib./);
 
-  await tabs.locator('[data-field=view]').selectOption('page');
+  await tabs.getByRole('button',{name:'Score',exact:true}).click();
   assert.equal(await tabs.locator('.score-event [data-pitch]').count(),2);
-  await tabs.locator('[data-field=view]').selectOption('tab');
+  await tabs.getByRole('button',{name:'Tab',exact:true}).click();
   await tabs.locator('[data-field=newInstrument]').selectOption('bass5');
   await tabs.getByRole('button',{name:'Add instrument',exact:true}).click();
-  assert.equal(await tabs.locator('.tab-table tbody tr').count(),5);
+  assert.equal(await tabs.locator('.tab-measure [data-string-line]').count(),5);
   await tabs.locator('[data-field=part]').selectOption({label:'Guitar · standard'});
   await tabs.getByRole('button',{name:'Play',exact:true}).click();
   await tabs.locator('.tab-position.sounding').first().waitFor();
@@ -363,7 +363,7 @@ try {
   const gpBytes=await readFile(await gpFile.path());
   await tabs.locator('[data-field=file]').setInputFiles({name:'roundtrip.gp',mimeType:'application/octet-stream',buffer:gpBytes});
   await tabs.getByText('♪ alphaTab.net',{exact:true}).waitFor();
-  await tabs.locator('.tab-technique').getByText(/P.M. bend 2 vib./).waitFor();
+  assert.match(await tabs.locator('.tab-position title').first().textContent(),/P.M. bend 2 vib./);
   await tabs.getByRole('button',{name:'Event 1, string 6, fret 3',exact:true}).waitFor();
   await tabs.screenshot({path:join(screenshots,'guitar-tabs.png'),fullPage:true});
   await tabs.close();
@@ -414,7 +414,9 @@ try {
   const secondBar=grid.getByRole('button',{name:'Guitar · standard · Measure 2',exact:true});
   await secondBar.click();
   assert.equal(await secondBar.getAttribute('aria-pressed'),'true');
-  assert.match(await guitarDesk.locator('.tab-measure[data-active=true] h2').textContent(),/Measure 2/);
+  assert.match(await guitarDesk.locator('.tab-measure[data-active=true]').getAttribute('aria-label'),/Measure 2/);
+  assert.equal(await guitarDesk.locator('.compact-system').count(),1);
+  assert.ok((await guitarDesk.locator('.compact-system').boundingBox()).height<150);
   const mute=grid.getByRole('button',{name:'Mute Guitar · standard',exact:true});
   await mute.click();
   assert.equal(await mute.getAttribute('aria-pressed'),'true');
@@ -423,9 +425,14 @@ try {
   await guitarDesk.locator('[data-field=tabFret]').press('Alt+ArrowDown');
   await guitarDesk.locator('.tab-position[aria-pressed=true][data-tab-string="2"]').waitFor();
   await guitarDesk.getByRole('button',{name:'Quarter note duration',exact:true}).click();
-  assert.equal(await guitarDesk.locator('.tab-measure[data-active=true] .tab-event[aria-pressed=true]').textContent(),'Quarter');
-  await guitarDesk.locator('[data-field=view]').selectOption('combined');
-  await guitarDesk.locator('.tab-combined .tab-position').first().waitFor();
+  assert.match(await guitarDesk.locator('.tab-measure[data-active=true] .tab-event[aria-pressed=true]').getAttribute('aria-label'),/Quarter/);
+  await guitarDesk.getByRole('button',{name:'Score + tab',exact:true}).click();
+  await guitarDesk.locator('.view-combined .tab-position').first().waitFor();
+  assert.ok(await guitarDesk.locator('.view-combined').first().evaluate(system=>{
+    const staff=system.querySelector('.score-event[data-note-x][data-event]');
+    const fret=[...system.querySelectorAll('.tab-position[data-head]')].find(position=>position.dataset.event===staff.dataset.event);
+    return fret&&Number(fret.querySelector('.tab-fret').getAttribute('x'))===Number(staff.dataset.noteX);
+  }));
   await guitarDesk.locator('.score-event [data-pitch]').first().waitFor();
   await guitarDesk.screenshot({path:join(screenshots,'guitar-workspace.png'),fullPage:true});
   await guitarDesk.setViewportSize({width:820,height:900});

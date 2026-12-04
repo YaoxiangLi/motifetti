@@ -1,6 +1,5 @@
 import {guitarFlags,guitarChoices,guitarSounds,noteTechniques,eventTechniques} from '../../music/model/guitar-techniques.js';
 import {tuningPresets, stringsOf, frettedPitch, makeFrettedPart, retunePart, assignFingerings, newTabScore, demoTabScore} from '../../music/model/fretted.js';
-import {drawTablature} from '../tab/render.js';
 import {setupTabWorkspace} from '../tab/workspace.js';
 import {clefAt,clefs} from '../../music/model/clefs.js';
 import {fretFor, guitarTuning, mixerGroups, percussion} from '../../music/model/instruments.js';
@@ -184,7 +183,10 @@ export function mount(root,{startInTab=false}={}) {
     saveTimer = setTimeout(() => save(false).catch(tellError), 450);
   }
   field('value').value = '4';
-  if(startInTab) field('view').value='tab';
+  if(startInTab) {
+    field('view').value='tab';
+    field('singlePart').checked=true;
+  }
   const current = () => score.measures.find(measure => measure.id === selection.measure) ?? score.measures[0];
   const part = () => score.parts.find(item => item.id === partId) ?? score.parts[0];
   const event = () => current().events.find(entry => entry.id === selection.event);
@@ -393,27 +395,22 @@ export function mount(root,{startInTab=false}={}) {
     root.querySelector('.notation-keys').hidden=inTab;
     surface.classList.toggle('tab-surface',inTab);
     surface.setAttribute('aria-label',inTab?'Tablature. Select a string and enter a fret.':'Score. Use A through G to enter notes.');
-    if(view==='tab') drawTablature(surface,score,selection,part(),+field('voice').value,activeString);
-    else if (!surface.hidden) {
-      const visible = field('singlePart').checked ? {...score,parts:score.parts.filter(item=>
-        item.id===partId || item.grandStaffOf===partId || item.id===part().grandStaffOf)} : score;
-      drawScore(surface,visible,{...selection,range:new Set(selectedEntries().map(entry=>entry.id))},partId,+field('voice').value,view === 'linear');
+    if(!surface.hidden) {
+      const activeOnly=view==='tab'||field('singlePart').checked;
+      const visible=activeOnly?{...score,parts:score.parts.filter(item=>item.id===partId||
+        (view!=='tab'&&(item.grandStaffOf===partId||item.id===part().grandStaffOf)))}:score;
+      if(view==='tab'||tabWorkspace) {
+        const position={top:surface.scrollTop,left:surface.scrollLeft};
+        const available=Math.max(260,surface.clientWidth);
+        const layout={mode:view,activeString,available:available/(+field('zoom').value/100)};
+        drawScore(surface,visible,{...selection,range:new Set(selectedEntries().map(entry=>entry.id))},
+          partId,+field('voice').value,view==='linear',layout);
+        surface.scrollTop=position.top;
+        surface.scrollLeft=position.left;
+      } else drawScore(surface,visible,{...selection,range:new Set(selectedEntries().map(entry=>entry.id))},
+        partId,+field('voice').value,view==='linear');
     }
-    if(view==='combined') {
-      const tabs=document.createDocumentFragment();
-      drawTablature(tabs,score,selection,part(),+field('voice').value,activeString);
-      const sections=new Map([...tabs.children].map(section=>[section.dataset.measure,section]));
-      for(const system of surface.querySelectorAll('.score-system')) {
-        const ids=new Set([...system.querySelectorAll('.score-slot')].map(slot=>slot.dataset.measure));
-        const tab=document.createElement('div');
-        tab.className='tab-combined';
-        for(const id of ids) {
-          const section=sections.get(id);
-          if(section) tab.append(section);
-        }
-        system.after(tab);
-      }
-    }
+    tabWorkspace?.display(view);
     surface.style.setProperty('--score-zoom',field('zoom').value/100);
     data.replaceChildren();
     if (view === 'roll') {
@@ -898,15 +895,11 @@ export function mount(root,{startInTab=false}={}) {
     }
     const tabCell=e.target.closest('[data-tab-string]');
     if(tabCell) {
-      const container=tabCell.closest('.tab-measure');
-      const scroll=container.scrollLeft;
       select(tabCell);
       activeString=Number(tabCell.dataset.tabString);
       selection.pitch=tabCell.dataset.head;
       field('tabFret').value=pitch()?.string===activeString ? pitch().fret : 0;
       refresh();
-      const row=surface.querySelector('.tab-measure[data-active=true]');
-      if(row) row.scrollLeft=scroll;
       tabWorkspace?.showTools();
       field('tabFret').focus({preventScroll:true});
       if(tabWorkspace) field('tabFret').select();
@@ -1046,7 +1039,20 @@ export function mount(root,{startInTab=false}={}) {
     catch(error) { if(!abort.signal.aborted) tellError(error); }
     field('file').value='';
   };
+  let surfaceWidth=0;
+  const observer=new ResizeObserver(()=>{
+    const width=surface.clientWidth;
+    if(width&&width!==surfaceWidth&&(tabWorkspace||field('view').value==='tab')) redraw();
+    surfaceWidth=width;
+  });
+  observer.observe(surface);
   surface.onkeydown=e=>{
+    const tabTarget=e.target.closest?.('.tab-position,.tab-event');
+    if(tabTarget&&(e.key==='Enter'||e.key===' ')) {
+      e.preventDefault();
+      tabTarget.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+      return;
+    }
     if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&moveTabCursor(e.key)) {
       e.preventDefault();
       surface.focus({preventScroll:true});
@@ -1071,6 +1077,7 @@ export function mount(root,{startInTab=false}={}) {
   library().catch(error=>{ if(!abort.signal.aborted) tellError(error); });
   return ()=>{
     abort.abort();
+    observer.disconnect();
     transport.stop();
     clearTimeout(saveTimer);
     if(dirty && !busy) save(false).catch(() => {});

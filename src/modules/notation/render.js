@@ -1,3 +1,5 @@
+import {drawTabMeasure,tabLineGap} from '../tab/render.js';
+import {stringsOf} from '../../music/model/fretted.js';
 import {clefs} from '../../music/model/clefs.js';
 import {addTime, duration, eventDuration, measureSpan, timeNumber, staffPitch, voiceEvents, pitchLabel} from '../../music/model/score.js';
 
@@ -59,31 +61,37 @@ function drawBeams(svg, groups) {
   }
 }
 
-export function drawScore(surface, score, selected, partId, voice, linear) {
+export function drawScore(surface, score, selected, partId, voice, linear, layout={}) {
+  const {mode,available=760,activeString}=layout;
+  const compact=Boolean(mode), tabOnly=mode==='tab';
+  const hasTab=part=>tabOnly||mode==='combined'&&(part.fretted||part.id===partId);
   const positions = new Map(), eventPositions = new Map(), ties = [], slurs = [];
   surface.replaceChildren();
   const systems=[];
-  let active=[];
-  for(const [index,measure] of score.measures.entries()) {
-    if(active.length && !linear && (active.length>=2 || measure.breakBefore)) {
-      systems.push(active);
-      active=[];
-    }
-    active.push({measure,index});
-  }
-  if(active.length) systems.push(active);
-  const staffSpacing=score.layout?.staffSpacing ?? 142;
+  const rowHeights=score.parts.map(part=>{
+    const tabHeight=hasTab(part)?(stringsOf(part).length-1)*tabLineGap:0;
+    if(tabOnly) return 68+tabHeight;
+    return (compact?116:score.layout?.staffSpacing??142)+(hasTab(part)?30+tabHeight:0);
+  });
+  let height=0;
+  const rows=rowHeights.map(size=>{
+    const y=height;
+    height+=size;
+    return y;
+  });
+  const renderedParts=new Set(score.parts.map(part=>part.id));
   const spacing=new Map();
   function slots(measure) {
     if(spacing.has(measure.id)) return spacing.get(measure.id);
     const padding=new Map(), timing=new Map(), offsetsByVoice=new Map();
     for(const event of measure.events) {
+      if(compact&&!renderedParts.has(event.partId)) continue;
       const voiceKey=event.partId+':'+event.voice;
       const onset=offsetsByVoice.get(voiceKey) ?? duration(0,1);
       offsetsByVoice.set(voiceKey,addTime(onset,eventDuration(event)));
       const offset=timeNumber(onset);
       timing.set(event.id,offset);
-      const space=Math.max(34, (event.lyric?.length ?? 0)*6.5, (event.chordSymbol?.length ?? 0)*7, event.pitches.length*11);
+      const space=tabOnly?20:Math.max(compact?23:34, (event.lyric?.length ?? 0)*6.5, (event.chordSymbol?.length ?? 0)*7, compact?Math.min(31,event.pitches.length*8):event.pitches.length*11);
       padding.set(offset,Math.max(padding.get(offset) ?? 0,space));
     }
     const offsets=[...padding.keys()].sort((a,b)=>a-b);
@@ -103,27 +111,71 @@ export function drawScore(surface, score, selected, partId, voice, linear) {
     activeKey=measure.key ?? activeKey;
     keys.push(activeKey);
   }
+  const keysByMeasure=new Map(score.measures.map((measure,index)=>[
+    measure.id,Math.max(Math.abs(keys[index]),keys[index]===0?Math.abs(keys[index-1]??0):0)
+  ]));
+  const minimum=(measure,column)=>{
+    if(!compact) return Math.max(315,175+slots(measure).width);
+    const base=tabOnly?(column?66:76):(column&&!Object.keys(measure.clefs??{}).length?61:101);
+    return Math.max(column?93:117,base+(tabOnly?0:keysByMeasure.get(measure.id)*9)+slots(measure).width);
+  };
+  let active=[], used=0;
+  for(const [index,measure] of score.measures.entries()) {
+    const extent=minimum(measure,active.length);
+    const wraps=compact?active.length>=4||used+extent>available:active.length>=2;
+    if(active.length&&!linear&&(wraps||measure.breakBefore)) {
+      systems.push(active);
+      active=[];
+      used=0;
+    }
+    used+=minimum(measure,active.length);
+    active.push({measure,index});
+  }
+  if(active.length) systems.push(active);
   const activeClefs=new Map(score.parts.map(part=>[part.id,part.clef]));
   for (const system of systems) {
     const first=system[0].index;
     const measures=system.map(item=>item.measure);
-    const sizes = measures.map(measure=>Math.max(315,175+slots(measure).width));
-    if (!linear && sizes.length === 1) sizes[0] = Math.max(630, sizes[0]);
-    const width = sizes.reduce((total, size) => total + size, 0);
-    const svg = node(surface, 'svg', {viewBox:`0 0 ${width} ${score.parts.length * staffSpacing + 14}`,
-      width, class:'score-system' + (first && measures[0].breakBefore==='page'?' page-break':''), role:'group', 'aria-label':`Measures ${first + 1} through ${first + measures.length}`});
+    const sizes = measures.map(minimum);
+    if (!compact&&!linear&&sizes.length===1) sizes[0]=Math.max(630,sizes[0]);
+    const minimumWidth=sizes.reduce((total,size)=>total+size,0);
+    const fill=compact?Math.max(0,Math.min(available,minimumWidth+60*sizes.length)-minimumWidth)/sizes.length:0;
+    for(let i=0;i<sizes.length;i++) sizes[i]+=fill;
+    const width=minimumWidth+fill*sizes.length;
+    const svg = node(surface, 'svg', {viewBox:`0 0 ${width} ${height + (compact?4:14)}`,
+      width, class:'score-system'+(compact?' compact-system view-'+mode:'') + (first && measures[0].breakBefore==='page'?' page-break':''), role:'group', 'aria-label':`Measures ${first + 1} through ${first + measures.length}`});
     svg.style.setProperty('--natural-width', width + 'px');
     let left = 0;
     for (const [column, measure] of measures.entries()) {
       for (const [row, part] of score.parts.entries()) {
-        const top = row * staffSpacing + 51;
+        const top = rows[row] + (compact?36:51);
         const previous=activeClefs.get(part.id);
         const activeClef=measure.clefs?.[part.id] ?? previous;
         activeClefs.set(part.id,activeClef);
         const {glyph,bottom,line:clefLine}=clefs[activeClef];
         const clefChange=activeClef!==previous;
-        if (column === 0 && score.parts[row+1]?.grandStaffOf === part.id) {
+        if (!compact&&column === 0 && score.parts[row+1]?.grandStaffOf === part.id) {
           node(svg,'path',{d:`M 9 ${top} Q -1 ${top+16} 5 ${top+65} Q 7 ${top+82} 0 ${top+89} Q 7 ${top+96} 5 ${top+113} Q -1 ${top+160} 9 ${top+178}`,stroke:'currentColor','stroke-width':2,fill:'none'});
+        }
+        const hasSignature = column === 0 || measure.beats !== measures[column-1].beats || measure.unit !== measures[column-1].unit;
+        const key=keys[first+column];
+        const hasKey=column===0 || key!==keys[first+column-1];
+        const keyOffset=column===0||clefChange?48:21;
+        const signatureWidth = hasKey ? Math.abs(key || (column?keys[first+column-1]:0))*9 : 0;
+        const spacing=slots(measure);
+        const span=timeNumber(measureSpan(measure));
+        const entrance=tabOnly?(column===0?46:36):(compact?
+          (column===0||clefChange?78:hasSignature?38:21)+signatureWidth:
+          (column===0||clefChange?98:hasSignature?54:24)+signatureWidth);
+        const stretch=Math.max(0,sizes[column]-entrance-spacing.width-(compact?21:30));
+        const xFor=event=>{
+          const offset=spacing.timing.get(event.id);
+          return left+entrance+spacing.positions.get(offset)+stretch*offset/span-(event.grace?(compact?12:17):0);
+        };
+        if(tabOnly) {
+          drawTabMeasure(svg,{measure,number:first+column+1,part,voice,selection:{...selected,partId},
+            activeString,left,width:sizes[column],top:top+5,xFor,entrance,tabOnly,first:column===0});
+          continue;
         }
         const isActive = selected.measure === measure.id && part.id === partId;
         node(svg, 'rect', {x:left+1,y:top-34,width:sizes[column]-2,height:112,rx:7,
@@ -133,10 +185,6 @@ export function drawScore(surface, score, selected, partId, voice, linear) {
           text(svg,left+14,top+(5-clefLine)*9,36,glyph,{class:'score-glyph','data-clef':activeClef});
         }
         if (row === 0) text(svg, left+8, top-22, 10, String(first + column + 1));
-        const hasSignature = column === 0 || measure.beats !== measures[column-1].beats || measure.unit !== measures[column-1].unit;
-        const key=keys[first+column];
-        const hasKey=column===0 || key!==keys[first+column-1];
-        const keyOffset=column===0||clefChange?48:21;
         if (hasKey && (key || column>0)) {
           const cancel=key===0;
           const signature=cancel?keys[first+column-1]:key;
@@ -147,7 +195,6 @@ export function drawScore(surface, score, selected, partId, voice, linear) {
             text(svg,left+keyOffset+9*i,top+41-(pitch+offset-bottom)*4.5,16,cancel?'♮':sharp?'♯':'♭');
           }
         }
-        const signatureWidth = hasKey ? Math.abs(key || (column?keys[first+column-1]:0))*9 : 0;
         const signatureX = left + (column === 0 || clefChange ? 58 : 12) + signatureWidth;
         if (hasSignature) {
           text(svg, signatureX, top+18, 16, measure.beats);
@@ -170,9 +217,6 @@ export function drawScore(surface, score, selected, partId, voice, linear) {
           const dotX=x+(x===left+3?5:-5);
           for(const y of [top+13,top+23]) node(svg,'circle',{cx:dotX,cy:y,r:1.6,fill:'currentColor','pointer-events':'none'});
         }
-        const spacing = slots(measure);
-        const span = timeNumber(measureSpan(measure));
-        const entrance = (column === 0 || clefChange ? 98 : hasSignature ? 54 : 24) + signatureWidth;
         const pitchY = pitch => top + 36 - (staffPitch(pitch)-bottom)*4.5;
         const timing=spacing.timing;
         const beams = beamGroups(measure, part, pitchY, top+18,timing);
@@ -180,11 +224,9 @@ export function drawScore(surface, score, selected, partId, voice, linear) {
         for (const event of measure.events.filter(event => event.partId === part.id)
           .sort((a,b)=>timing.get(a.id)-timing.get(b.id))) {
           if(event.spacer) continue;
-          const offset=timing.get(event.id);
-          const stretch=Math.max(0,sizes[column]-entrance-spacing.width-30);
-          const x=left+entrance+spacing.positions.get(offset)+stretch*offset/span-(event.grace?17:0);
+          const x=xFor(event);
           const selectedEvent = isActive && (selected.event === event.id || selected.range?.has(event.id));
-          const group = node(svg,'g',{class:'score-event' + (selectedEvent?' selected':''), 'data-event':event.id,
+          const group = node(svg,'g',{'data-note-x':x,class:'score-event' + (selectedEvent?' selected':''), 'data-event':event.id,
             'data-measure':measure.id,'data-part':part.id,'data-voice':event.voice,
             'aria-label':event.pitches.length ? event.pitches.map(pitchLabel).join(', ') : 'Rest'});
           if (!event.pitches.length) {
@@ -252,6 +294,10 @@ export function drawScore(surface, score, selected, partId, voice, linear) {
           if (event.tuplet) text(group,x-3,top-20,10,event.tuplet.actual);
         }
         drawBeams(svg,beams.groups);
+        if(hasTab(part)) {
+          drawTabMeasure(svg,{measure,number:first+column+1,part,voice,selection:{...selected,partId},
+            activeString,left,width:sizes[column],top:top+91,xFor,entrance,tabOnly,first:column===0});
+        }
       }
       left += sizes[column];
     }

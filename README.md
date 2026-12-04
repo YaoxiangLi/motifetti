@@ -106,7 +106,7 @@ Open **Guitar Tabs** and select a string in the tab. Enter a fret and choose **S
 
 Add standard, drop D or DADGAD guitar, 7- and 8-string guitar, or 4-, 5- and 6-string bass. Custom open pitches and capo are under **Part and mixer**. Retuning in the tab view keeps fret positions and updates pitches. Changing tuning in staff view keeps written pitches if all fingerings remain playable.
 
-Use the rhythm palette to change the selected note’s duration. Use **View** to switch between Tablature, Score, and Score + tab. Click a track or measure in **Arrangement** to navigate, and use **M** or **S** for mute or solo. The toolbar can collapse **Edit tools**, **Inspector**, and **Arrangement** for more room. Use **File & library** for saved scores and format downloads. Both workspaces share the score library, playback, native files and supported interchange formats. [Guitar Tabs release notes](docs/V3-RELEASE.md)
+Use the rhythm palette to change the selected note’s duration. Switch with **Score**, **Tab**, and **Score + tab** above the page. Measures share each system and wrap with the available width. In the combined view, staff notes and fret numbers share the same horizontal position. Use **View options** for zoom, track visibility and alternate views. Click a track or measure in **Arrangement** to navigate, and use **M** or **S** for mute or solo. The toolbar can collapse **Edit tools**, **Inspector**, and **Arrangement** for more room. Use **File & library** for saved scores and format downloads. Both workspaces share the score library, playback, native files and supported interchange formats. [Guitar Tabs release notes](docs/V3-RELEASE.md)
 
 ### Guitar Pro files
 

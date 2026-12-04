@@ -54,6 +54,25 @@ export function setupTabWorkspace(section,{signal,navigate,mix,onRhythm}) {
   arrangement.append(element('h2','','Arrangement'),map);
   const view=find('[data-field=view]');
   view.add(new Option('Score + tab','combined'),1);
+  const viewModes=element('div','tab-view-modes');
+  viewModes.setAttribute('role','group');
+  viewModes.setAttribute('aria-label','Score display');
+  const viewButtons=new Map();
+  for(const [mode,label] of [['page','Score'],['tab','Tab'],['combined','Score + tab']]) {
+    const button=control(label,undefined,mode==='tab');
+    button.addEventListener('click',()=>{
+      view.value=mode;
+      view.dispatchEvent(new Event('change'));
+    },{signal});
+    viewButtons.set(mode,button);
+    viewModes.append(button);
+  }
+  const more=element('details','tab-play-options tab-extra-views');
+  more.append(element('summary','','View options'));
+  const otherViews=element('div','tab-play-fields');
+  otherViews.append(view.closest('label'),find('[data-field=zoom]').closest('label'),find('[data-field=singlePart]').closest('label'));
+  more.append(otherViews);
+  views.prepend(viewModes,more);
   const palette=element('div','tab-duration-palette');
   const paletteLabels=['Whole','Half','Quarter','Eighth','Sixteenth','Thirty-second','Sixty-fourth'];
   const glyphs=['','','','','','',''];
@@ -200,6 +219,7 @@ export function setupTabWorkspace(section,{signal,navigate,mix,onRhythm}) {
   }
   return {
     draw,mark,
+    display:value=>viewButtons.forEach((button,key)=>button.setAttribute('aria-pressed',String(value===key))),
     showTools:()=>{
       if(compact.matches) setPanel(1,false);
       setPanel(0,true);

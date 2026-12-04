@@ -128,8 +128,6 @@ export class Transport {
   #volume = .8;
   #master;
   #routes;
-  #output;
-  #midiChannels;
   set volume(value) {
     this.#volume = value;
     if (this.#master) this.#master.gain.setTargetAtTime(value, this.#context.currentTime, .02);
@@ -140,7 +138,7 @@ export class Transport {
   #end = 0;
   running = false;
 
-  async play(timeline, offset, end, loop, update, countIn = null, metronome = false, output = null) {
+  async play(timeline, offset, end, loop, update, countIn = null, metronome = false) {
     this.stop(offset);
     const generation = this.#generation;
     const context = await unlock();
@@ -161,9 +159,6 @@ export class Transport {
     warm.connect(this.#master);
     this.#routes={echo,warm,wet,limiter};
     this.#end = end;
-    const midi=output ? timeline.midi : [];
-    this.#output=output;
-    this.#midiChannels=new Set(midi.map(event=>event.bytes[0]&15));
     const notes = timeline.notes.filter(note => note.end > offset && note.at < end);
     if(metronome) {
       for(const {at,accent} of timeline.clicks) if(at>=offset && at<end) {
@@ -171,7 +166,7 @@ export class Transport {
       }
       notes.sort((a,b)=>a.at-b.at);
     }
-    let index = 0, midiIndex = 0;
+    let index = 0;
     const preRoll = countIn ? countIn.beats * countIn.interval : 0;
     const lead = context.currentTime + .05;
     this.#origin = lead + preRoll - offset;
@@ -197,23 +192,12 @@ export class Transport {
         }
         this.#origin += Math.max(1, Math.floor((now - this.#origin - offset) / (end - offset))) * (end - offset);
         index = 0;
-        midiIndex = 0;
       }
       while (index < notes.length && this.#origin + Math.max(offset, notes[index].at) < now + .1) {
         const note = notes[index++];
         const at = Math.max(now, this.#origin + Math.max(offset, note.at));
         const until = this.#origin + Math.min(end, note.end);
         if (until > at) this.#sound(context, note, at, until);
-      }
-      while (midiIndex<midi.length && this.#origin+midi[midiIndex].at<now+.1) {
-        const event=midi[midiIndex++];
-        try {
-          output.send(event.bytes,performance.now()+Math.max(0,this.#origin+event.at-now)*1000);
-        } catch {
-          this.stop(this.position);
-          update(this.position,false);
-          return;
-        }
       }
       update(this.position, true);
       this.#timer = setTimeout(tick, 20);
@@ -312,17 +296,6 @@ export class Transport {
   }
 
   stop(offset = 0) {
-    if(this.#output) {
-      try {
-        this.#output.clear();
-        for(const channel of this.#midiChannels) {
-          this.#output.send([0xb0+channel,64,0]);
-          this.#output.send([0xb0+channel,123,0]);
-          this.#output.send([0xb0+channel,120,0]);
-        }
-      } catch { /* The port can disconnect before cleanup. */ }
-      this.#output=undefined;
-    }
     this.#generation++;
     clearTimeout(this.#timer);
     this.running = false;

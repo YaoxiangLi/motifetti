@@ -4,7 +4,7 @@ import {webcrypto} from 'node:crypto';
 import {PPQ,project,example,note,clock,transform,stackChord,spreadChord,validate} from '../src/modules/midi/model.js';
 import midiFile from '../src/formats/vendor/midi-file.js';
 import {readSequence,writeSequence} from '../src/formats/midi-sequence.js';
-import {compileSequence,midiBytes} from '../src/modules/midi/playback.js';
+import {compileSequence,midiBytes,MIDITransport} from '../src/modules/midi/playback.js';
 
 globalThis.crypto??=webcrypto;
 
@@ -78,4 +78,24 @@ test('import preserves uneditable events in a native backup and rejects truncate
   assert.deepEqual(song.sourceEvents.map(({type,tick})=>[type,tick]),[['marker',0],['channelAftertouch',50]]);
   assert.equal(readSequence(writeSequence(song)).sourceEvents,undefined);
   assert.throws(()=>readSequence(bytes.slice(0,-1)),/declared length/);
+});
+
+test('hardware transport queues timestamped events without opening a Web Audio context',()=>{
+  const messages=[];
+  const output={
+    send(bytes,timestamp) {messages.push({bytes,timestamp});},
+    clear() {messages.push({clear:true});}
+  };
+  const timeline={midi:[{at:0,bytes:[0x90,60,90]},{at:.025,bytes:[0x80,60,0]}]};
+  const transport=new MIDITransport();
+  try {
+    transport.play(timeline,0,.1,true,()=>{},output);
+    assert.ok(transport.running);
+    assert.deepEqual(messages.slice(0,2).map(event=>event.bytes),timeline.midi.map(event=>event.bytes));
+    assert.ok(messages[1].timestamp>messages[0].timestamp);
+  } finally {
+    transport.stop();
+  }
+  assert.ok(messages.some(event=>event.clear));
+  assert.deepEqual(messages.at(-1).bytes,[0xb0,120,0]);
 });

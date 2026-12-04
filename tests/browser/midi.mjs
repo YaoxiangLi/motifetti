@@ -61,7 +61,6 @@ export async function testMIDI(browser,url,screenshots) {
     await page.waitForFunction(()=>window.sentMIDI.some(({bytes})=>bytes[0]===0x91 && bytes[1]===65));
     await button('stop').click();
     assert.ok(await page.evaluate(()=>window.sentMIDI.some(({bytes})=>bytes[0]===0xb1 && bytes[1]===123)));
-    await field('output').selectOption('');
     await field('recordMode').selectOption('live');
     await button('record').click();
     await page.evaluate(()=>window.playMIDI([0x91,67,96]));

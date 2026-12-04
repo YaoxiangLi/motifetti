@@ -3,7 +3,7 @@ import {Transport} from '../notation/playback.js';
 import {listProjects,saveProject} from '../notation/storage.js';
 import {PPQ,MAX_TICK,uid,project,example,track,clip,note,validate,clock,ticksLength,transform,spreadChord,stackChord,pitchName} from './model.js';
 import {readSequence,writeSequence} from '../../formats/midi-sequence.js';
-import {compileSequence,midiBytes} from './playback.js';
+import {compileSequence,midiBytes,MIDITransport} from './playback.js';
 import {bindRoll} from './roll.js';
 import {markup} from './view.js';
 
@@ -28,7 +28,8 @@ export function mount(root) {
   const display=(name,text)=>{studio.querySelector('[data-value="'+name+'"]').textContent=text;};
   const list=name=>studio.querySelector('[data-list="'+name+'"]');
   const status=text=>{studio.querySelector('.midi-status').textContent=text;};
-  const transport=new Transport();
+  const synth=new Transport(), hardware=new MIDITransport();
+  let transport=synth;
   let song=example(), saved=null, records=[], dirty=false, saving=false;
   let partID=song.tracks[0].id, clipID=song.tracks[0].clips[0].id;
   let cursor=0, offset=0, followPlay=false, clipboard=[];
@@ -246,18 +247,24 @@ export function mount(root) {
     if(end<=first) {status('Choose an end beat after the start.');endRecord();return;}
     if(value('output')&&!output) {status('The MIDI output is disconnected.');endRecord();return;}
     time=clock(song.tempos);
+    if(loop&&time.secondsAt(end)-time.secondsAt(first)<.025) {status('Choose a loop of at least 25 milliseconds.');return;}
     cursor=first;
     starting=true;
     followPlay=true;
     button('play').textContent='❚❚ Pause';
     try {
       const timeline=compileSequence(song,first,end,Boolean(output));
-      await transport.play(timeline,time.secondsAt(first),time.secondsAt(end),loop,(seconds,running)=>{
+      transport=output?hardware:synth;
+      const update=(seconds,running,error)=>{
         if(!followPlay) return;
         cursor=Math.round(time.tickAt(seconds));
         position();
         if(!running) stop(cursor);
-      },null,false,output);
+        if(error) status(error.message);
+      };
+      const args=[timeline,time.secondsAt(first),time.secondsAt(end),loop,update];
+      if(output) hardware.play(...args,output);
+      else await synth.play(...args);
     } catch(error) {
       stop(cursor);
       status(error.message);

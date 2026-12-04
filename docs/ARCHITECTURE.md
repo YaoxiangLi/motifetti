@@ -19,6 +19,6 @@ The versioned sequencer project stores integer 480-PPQ ticks, separate tempo and
 
 The piano roll and numeric inspector edit the same clip. The workspace mounts through the existing router and shares the notation transport and revision-aware IndexedDB library, with distinct project listings. A local project export retains editing state. The dedicated sequencer adapter in `src/formats/midi-sequence.js` uses the existing vendored MIDI parser and keeps unsupported imported events as source metadata in project files.
 
-The transport uses the shared Web Audio clock and schedules browser synthesis or timestamped Web MIDI messages from one timeline. The input router handles notes and automation on the currently selected track’s channel. Input and output are chosen explicitly after browser permission, and the workspace releases handlers and stops pending notes when closed. Computer and touchscreen note entry remains available on browsers without Web MIDI.
+Built-in playback uses the shared Web Audio transport. Hardware playback schedules timestamped Web MIDI messages from the same compiled timeline using the browser’s monotonic clock, independently of audio output availability. The input router handles notes and automation on the currently selected track’s channel. Input and output are chosen explicitly after browser permission, and the workspace releases handlers and stops pending notes when closed. Computer and touchscreen note entry remains available on browsers without Web MIDI.
 
 [Web MIDI specification](https://www.w3.org/TR/webmidi/)

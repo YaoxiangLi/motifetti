@@ -1,5 +1,5 @@
-const RELEASE = "d1dfe5196cea89a31118";
-const ASSETS = ["assets/Bravura-CEAu5fi8.woff2","assets/audio-D33fzPP1.js","assets/index-DSJUvLPX.css","assets/index-XJFsJH7o.js","assets/metronome-CAafNYp6.js","assets/notation-C9qCjy8x.js","assets/tuner-DpBoLVON.js","assets/worker-fSqde9so.js","favicon.svg","icons/motifetti-180.png","icons/motifetti-192.png","icons/motifetti-512.png","index.html","licenses/Bravura-OFL.txt","licenses/fflate.txt","licenses/midi-file.txt","manifest.webmanifest"];
+const RELEASE = "aac257052da1e15665a1";
+const ASSETS = ["assets/Bravura-CEAu5fi8.woff2","assets/audio-D33fzPP1.js","assets/index-BUuSeHF8.js","assets/index-C9L_cpWP.css","assets/metronome-CAafNYp6.js","assets/notation-B60Coiyi.js","assets/tab-CIBnLFgS.js","assets/tuner-DpBoLVON.js","assets/worker-fSqde9so.js","favicon.svg","icons/motifetti-180.png","icons/motifetti-192.png","icons/motifetti-512.png","index.html","licenses/Bravura-OFL.txt","licenses/fflate.txt","licenses/midi-file.txt","manifest.webmanifest"];
 // The build inserts the release hash and bundled file list below.
 const files = new Set(ASSETS.map(path => new URL(path, self.registration.scope).href));
 const shell = new URL('./index.html', self.registration.scope).href;

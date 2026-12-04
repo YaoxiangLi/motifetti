@@ -80,3 +80,11 @@ Open **Sheet Music** to start a score or choose **Open example** for a pickup, d
 ### Score interchange
 
 Import and export MusicXML, compressed MusicXML and MIDI types 0 and 1 from the Sheet Music workspace. Supported Overture 5 OVEX scores open directly. Convert legacy OVE/SCW through Overture or MuseScore first. See [the format guide](docs/INTERCHANGE.md) for supported features, caveats and the local conversion command.
+
+### Guitar Tabs
+
+Open **Guitar Tabs** and select a string in the tab. Enter a fret and choose **Set fret** to update that event or add a chord tone. Choose **Add next note** to insert another event with the selected rhythm. Use **Assign fingerings** to give existing staff notes a playable string assignment.
+
+Add standard, drop D or DADGAD guitar, 7- and 8-string guitar, or 4-, 5- and 6-string bass. Custom open pitches and capo are under **Part and mixer**. Retuning in the tab view keeps fret positions and updates pitches. Changing tuning in staff view keeps written pitches if all fingerings remain playable.
+
+Switch **View** between Tablature and Score to see the same edits. Both workspaces share the saved score library, accompaniment, playback controls, native files and supported interchange formats. [Guitar Tabs release notes](docs/V3-RELEASE.md)

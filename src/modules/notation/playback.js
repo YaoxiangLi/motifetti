@@ -56,7 +56,8 @@ export function compileScore(score) {
           const groupGain = score.mix?.groupGain?.[part.group] ?? 1;
           const attack = pitch.tie ? at : Math.max(0,at+(event.offsetMs ?? 0)/1000);
           note = {at:attack, end:attack+(end-at)*(pitch.tie?1:gate), midi:midiPitch(pitch)+part.transpose,
-            gain:part.gain*groupGain*velocity, pan:part.pan, effect:part.effect, drum:event.drum, swell};
+            gain:part.gain*groupGain*velocity, pan:part.pan, effect:part.effect, drum:event.drum, swell,
+            pluck:part.fretted || pitch.string!=null};
           if(event.ornament==='trill' && !pitch.tie && !event.drum) {
             const count = Math.max(2,Math.min(8,Math.floor((note.end-at)/.075)));
             for(let i=0;i<count;i++) notes.push({...note,at:at+(note.end-at)*i/count,
@@ -177,9 +178,14 @@ export class Transport {
       end=Math.min(end,at+(note.drum===36?.15:.065));
       oscillator.frequency.exponentialRampToValueAtTime(oscillator.frequency.value*.36,end);
     }
-    gain.gain.setValueAtTime(0, at);
-    gain.gain.linearRampToValueAtTime(note.gain * .11, Math.min(at + .012, end));
-    if(note.swell && note.swell!==1) gain.gain.linearRampToValueAtTime(note.gain*.11*note.swell,end);
+    const peak=note.gain*.11;
+    const attackEnd=Math.min(at+(note.pluck ? .004 : .012),end);
+    gain.gain.setValueAtTime(0,at);
+    gain.gain.linearRampToValueAtTime(peak,attackEnd);
+    if(note.pluck && attackEnd<end) {
+      const sustain=Math.max(.00001,peak*.28*(note.swell ?? 1));
+      gain.gain.exponentialRampToValueAtTime(sustain,end);
+    } else if(note.swell && note.swell!==1) gain.gain.linearRampToValueAtTime(peak*note.swell,end);
     gain.gain.setTargetAtTime(0, end, .018);
     oscillator.connect(gain);
     const route = this.#routes[note.effect];

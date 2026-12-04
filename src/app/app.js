@@ -19,8 +19,14 @@ const modules = [{
   description: 'Write, hear and print notation, with a score library on this device.',
   art: new URL('../art/notation.svg', import.meta.url).href,
   load: () => import('../modules/notation/index.js')
+}, {
+  id:'tab',
+  name:'Guitar Tabs',
+  description:'Write and play guitar and bass parts, with editable strings, frets and tunings.',
+  art:new URL('../art/tab.svg', import.meta.url).href,
+  load:()=>import('../modules/tab/index.js')
 }];
-const planned = [['Practice', 'M3 13h4l3-9 4 16 3-9h4'], ['Guitar Tabs', 'M3 7h18M3 12h18M3 17h18M9 4v5m6 1v4'], ['MIDI Studio', 'M3 5h18v14H3zM8 5v9m4-9v14m4-14v9'], ['Audio Effects', 'M5 4v16m7-16v16m7-16v16M2 9h6m1 7h6m1-9h6'], ['Music Theory', 'M9 17V6l10-2v11m-10 1q-6-2-6 2t6-1m10-3q-6-2-6 2t6-1']];
+const planned = [['Practice', 'M3 13h4l3-9 4 16 3-9h4'], ['MIDI Studio', 'M3 5h18v14H3zM8 5v9m4-9v14m4-14v9'], ['Audio Effects', 'M5 4v16m7-16v16m7-16v16M2 9h6m1 7h6m1-9h6'], ['Music Theory', 'M9 17V6l10-2v11m-10 1q-6-2-6 2t6-1m10-3q-6-2-6 2t6-1']];
 function dashboard() {
   return `<section class="hero"><div><p class="eyebrow"><b>✳</b> MUSICIAN’S WORKSPACE</p><h1>Your music toolkit<span>.</span></h1><p>A little something for every musician.</p></div><img src="${hero}" alt=""></section>
   <section class="tools"><div class="section-title"><h2>Music tools</h2><span>${modules.length} tools</span></div><div class="cards">${modules.map(m => `<a class="card ${m.id}" href="#${m.id}"><div class="art"><img src="${m.art}" alt=""></div><div class="card-info"><div><h3>${m.name}</h3><p>${m.description}</p></div><span class="arrow" aria-hidden="true">↗</span></div></a>`).join('')}</div></section>

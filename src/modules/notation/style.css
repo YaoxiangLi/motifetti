@@ -81,3 +81,13 @@
 }
 .notation-credits {display:block;width:fit-content;color:#59234f;font-size:.78rem;margin:8px 0 0 auto}
 .notation-credits[hidden] {display:none}
+
+.notation .lily-editor {padding:12px 16px;margin-block:10px;border:1px solid #e3d9e0;border-radius:12px;background:#fff}
+.lily-editor summary {cursor:pointer;font-weight:700;min-height:36px;align-content:center}
+.lily-editor label {display:grid;gap:6px;margin:6px 0 10px}
+.lily-editor textarea {width:100%;max-width:100%;min-height:170px;resize:vertical;font: .88rem/1.55 ui-monospace,monospace;
+  color:#412038;background:#faf6fa;border:1px solid #cdbfc9;border-radius:8px;padding:10px;tab-size:2}
+.lily-editor textarea:focus-visible {outline:2px solid #197971;outline-offset:2px}
+.lily-status {margin:9px 0 0;overflow-wrap:anywhere}
+@media(max-width:650px) {.lily-editor textarea {font-size:16px}.lily-editor summary {min-height:44px}}
+@media print {.notation .lily-editor {display:none}}

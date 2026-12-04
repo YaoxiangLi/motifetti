@@ -6,6 +6,7 @@ Notation and MIDI Studio use separate native project schemas. They also offer St
 |---|---|---|---|
 | Motifetti native score (.motifetti) | Schema 2, empty schema 1 migration | Schema 2 | Acceptance-score semantic round trip |
 | MusicXML 4.0 (.musicxml, .xml, .mxl) | Partwise, timewise and MXL | Partwise and MXL | Level C, tested notation subset |
+| LilyPond source (.ly) | Staff notation subset with Dutch and English pitch names | Exact applied source or regenerated LilyPond 2.24 syntax | Level C, semantic and browser round trips |
 | Standard MIDI Files 0 and 1 | PPQ performance data to notation | Types 0 and 1 with performance data | Level C, quantized notation and MIDI event tests |
 | Standard MIDI Files 0 and 1 in MIDI Studio | PPQ notes, velocities, channel programs, CC, pitch bend, tempo and meter | Formats 0 and 1 at 480 PPQ | Level C, semantic round trips and production-browser import/export |
 | Motifetti MIDI Studio project (.motifetti-midi.json) | Schema 1 | Schema 1 | Level A for project data, tested local persistence |
@@ -24,3 +25,12 @@ See [interchange instructions and verification](INTERCHANGE.md).
 
 
 MIDI Studio flattens clips for both MIDI formats. Format 0 merges tracks by channel. Import rounds source PPQ positions to 480 PPQ, splits source tracks by channel, and does not support SMPTE time division. MIDI files do not store Studio clip boundaries, mixer settings, solo, mute or undo history. Unsupported incoming MIDI events such as aftertouch, SysEx and text metadata stay in native project backups and are omitted from Standard MIDI exports. The built-in instrument uses a small synthesized sound set. External MIDI devices receive the supported automation messages according to their own configuration and capabilities.
+
+
+## LilyPond source
+
+The adapter supports sequential music, named music expressions, parallel staves and voices, absolute, relative and fixed pitch, spelled accidentals, rests and spacers, chords, dotted durations, tuplets, pickups, common clefs, major and minor key signatures, measure-boundary tempo and meter changes, adjacent ties and slurs, and simple volta repeats. Supported articulations, dynamics and grace notes transfer into the score. Motifetti renders and plays the score using its visual editor and local audio engine.
+
+The browser reads source as data. Scheme, external includes, custom engraving settings, lyrics, percussion input, alternate endings, and slurs spanning several notes fall outside this version’s editable subset. Some supported commands, such as explicit beam brackets and forced accidentals, retain their text in the original source while the workspace renders automatic engraving. Generated LilyPond uses the canonical staff model and omits project-only mixer settings, guitar techniques and unsupported visual details. Original text is kept separately through visual edits, and the exact current source is available while it remains synchronized with the score.
+
+Round-trip tests cover pitch spelling, note durations, pickups, tuplets, staves, voices, ties and playback. Browser coverage includes import, playback after source edits, malformed-source recovery, library reopening and file download.

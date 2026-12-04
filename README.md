@@ -17,6 +17,12 @@ Together, Motifetti embodies our vision of a playful collection of tools that br
 - **Practice sessions.** Automator moves between start and end tempos over a duration. Warmup holds each stage for a configured number of seconds. Add an optional one- or two-bar count-in. Pause and resume from the session controls or stop from the main transport.
 - **Guitar tuner.** Start tuning and grant microphone permission. Pluck one string at a time. Read the note, frequency and cents, or follow the flat/in-tune/sharp meter. Select a string manually, tune chromatically, or choose a six-string tuning. Eleven supplied tunings and a custom note list support alternate setups. A string held within the selected tolerance for 450 ms earns a checkmark. Adjust A4 from 430 to 450 Hz, switch microphones, or play a reference tone.
 
+## LilyPond in Sheet Music
+
+Open **Sheet Music → Edit LilyPond** to write source, or choose **Import score** and select a `.ly` file. **Apply to score** displays the result in the visual editor. **Play source** applies the draft and plays it with Motifetti’s instruments. Use **Save** to keep the editable score and its source in the local library, or **Download .ly** to save the text as a file. The library’s **Download original data** preserves the original imported text.
+
+Visual edits regenerate LilyPond from the supported score data. Motifetti keeps the exact applied text, including comments and user-defined music variables, until the visual score changes. Unsupported commands show a diagnostic, and the editor keeps the last valid score. See the [compatibility matrix](docs/FORMAT_COMPATIBILITY.md) for the supported subset and [LilyPond’s note entry reference](https://lilypond.org/doc/v2.24/Documentation/notation/writing-pitches) for syntax.
+
 ## MIDI Studio
 
 Open **MIDI Studio** and play the demo or start a new sequence. Add tracks and clips, then draw notes on the piano roll. Drag a note to move it, drag its right edge to resize it, or edit pitch, position, length and velocity in the inspector. Shift-click to select multiple notes. Choose a snap value, set loop boundaries, add tempo and meter changes, or process the selected notes with quantization, transposition, velocity scaling, humanization, an arpeggio or chord generation.

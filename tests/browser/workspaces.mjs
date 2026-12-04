@@ -362,6 +362,46 @@ try {
   await tabs.getByRole('button',{name:'Event 1, string 6, fret 3',exact:true}).waitFor();
   await tabs.screenshot({path:join(screenshots,'guitar-tabs.png'),fullPage:true});
   await tabs.close();
+  const lilyPage=await context.newPage();
+  await lilyPage.goto(origin + prefix + '#notation');
+  const lily=String.raw`\version "2.24.0"
+\header { title = "LilyPond browser score" }
+\relative c' { c4 d e f | g1 }`;
+  await lilyPage.locator('[data-field=file]').setInputFiles({
+    name:'test.ly',mimeType:'text/plain',buffer:Buffer.from(lily)
+  });
+  await lilyPage.getByText('LilyPond score imported',{exact:true}).waitFor();
+  const source=lilyPage.locator('[data-field=lilySource]');
+  assert.equal(await source.inputValue(),lily);
+  assert.equal(await lilyPage.locator('.score-event [data-pitch]').count(),5);
+  const removed=lily.replace('c4 d e f','c4 d <e g> f');
+  await source.fill(removed);
+  await lilyPage.getByRole('button',{name:'Play source',exact:true}).click();
+  await lilyPage.locator('.score-event.sounding').first().waitFor();
+  await lilyPage.getByRole('button',{name:'Stop',exact:true}).click();
+  assert.equal(await lilyPage.locator('.score-event [data-pitch]').count(),6);
+  await source.fill(String.raw`{ c'4 \unsupported }`);
+  await lilyPage.getByRole('button',{name:'Apply to score',exact:true}).click();
+  await lilyPage.locator('.lily-status').getByText(/Line 1.*unsupported/).waitFor();
+  assert.equal(await lilyPage.locator('.score-event [data-pitch]').count(),6);
+  await source.fill(removed);
+  await lilyPage.getByRole('button',{name:'Save',exact:true}).click();
+  await lilyPage.getByText('Saved on this device',{exact:true}).waitFor();
+  await lilyPage.reload();
+  await lilyPage.locator('[data-field=library]').selectOption({label:'LilyPond browser score'});
+  await lilyPage.getByRole('button',{name:'Open',exact:true}).click();
+  await lilyPage.getByRole('button',{name:'Edit LilyPond',exact:true}).click();
+  assert.equal(await source.inputValue(),removed);
+  const lyDownload=lilyPage.waitForEvent('download');
+  await lilyPage.getByRole('button',{name:'Download .ly',exact:true}).click();
+  assert.equal(String(await readFile(await (await lyDownload).path())),removed);
+  for(const width of [820,390]) {
+    await lilyPage.setViewportSize({width,height:844});
+    assert.ok(await lilyPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  await lilyPage.screenshot({path:join(screenshots,'lilypond-phone.png'),fullPage:true});
+  await lilyPage.close();
+  console.log('LilyPond source editing, playback, diagnostic recovery, save, export and compact layout passed.');
   await testTuner(browser, origin + prefix);
   await testMIDI(browser,origin+prefix,screenshots);
   console.log('MIDI Studio editing, virtual MIDI recording/routing, file exchange, persistence and responsive layout passed.');

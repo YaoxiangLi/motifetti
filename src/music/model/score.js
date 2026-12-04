@@ -45,7 +45,8 @@ export function compareTime(a, b) {
 
 export const timeNumber = value => value.numerator / value.denominator;
 
-export function eventDuration({value, dots, grace, tuplet = null}) {
+export function eventDuration({value, dots, grace, tuplet = null, spacer}) {
+  if (spacer) return duration(spacer.numerator,spacer.denominator);
   if (grace) return duration(0,1);
   const scale = 2 ** dots;
   return duration((2 * scale - 1) * (tuplet?.normal ?? 1), scale * value * (tuplet?.actual ?? 1));
@@ -153,6 +154,10 @@ export function validateScore(score) {
         integer(event.dots, 0, 2) && integer(event.velocity, 1, 127), 'Invalid score event.');
       if (event.offsetMs != null) check(integer(event.offsetMs,-250,250), 'Invalid playback offset.');
       if (event.gate != null) check(integer(event.gate,20,200), 'Invalid playback gate.');
+      if(event.spacer) {
+        const span=duration(event.spacer.numerator,event.spacer.denominator);
+        check(span.numerator>0&&!event.pitches.length&&!event.grace&&!event.tuplet,'Invalid score spacer.');
+      }
       if (event.grace) check(event.value >= 8 && event.pitches.length > 0, 'Grace notes require a pitched eighth note or shorter.');
       if (event.drum != null) check(percussion.has(event.drum), 'Unknown percussion sound.');
       if (event.tuplet) check(integer(event.tuplet.actual, 2, 16) && integer(event.tuplet.normal, 1, 16), 'Invalid tuplet ratio.');

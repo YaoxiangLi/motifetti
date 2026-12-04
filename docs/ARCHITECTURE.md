@@ -22,3 +22,8 @@ The piano roll and numeric inspector edit the same clip. The workspace mounts th
 Built-in playback uses the shared Web Audio transport. Hardware playback schedules timestamped Web MIDI messages from the same compiled timeline using the browser’s monotonic clock, independently of audio output availability. The input router handles notes and automation on the currently selected track’s channel. Input and output are chosen explicitly after browser permission, and the workspace releases handlers and stops pending notes when closed. Computer and touchscreen note entry remains available on browsers without Web MIDI.
 
 [Web MIDI specification](https://www.w3.org/TR/webmidi/)
+
+
+## LilyPond source
+
+The LilyPond adapter tokenizes bounded input and builds the existing versioned score model. Pitch and rhythm state stay in the adapter, and exact rational spacers preserve timing in parallel voices. The source draft stays independent of the committed score until it parses and validates. The score library stores both the canonical score and the synchronized source. Graphical edits regenerate source on demand and keep the original import accessible. The browser bundles no GNU LilyPond executable and treats input as score data without executing Scheme or fetching includes.

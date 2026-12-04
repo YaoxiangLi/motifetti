@@ -179,6 +179,7 @@ export function drawScore(surface, score, selected, partId, voice, linear) {
         const accidentalHistory = new Map();
         for (const event of measure.events.filter(event => event.partId === part.id)
           .sort((a,b)=>timing.get(a.id)-timing.get(b.id))) {
+          if(event.spacer) continue;
           const offset=timing.get(event.id);
           const stretch=Math.max(0,sizes[column]-entrance-spacing.width-30);
           const x=left+entrance+spacing.positions.get(offset)+stretch*offset/span-(event.grace?17:0);

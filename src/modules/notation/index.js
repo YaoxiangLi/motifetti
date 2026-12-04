@@ -7,6 +7,7 @@ import {editableScore, demoScore, duration, noteValues, makeMeasure, makePart, v
   nextEvent, pitchLabel, pitchAt, midiPitch, staffPitch} from '../../music/model/score.js';
 import {listProjects, saveProject, deleteProject} from './storage.js';
 import {exporting, openScoreFile, originalScoreFile} from '../../formats/interchange.js';
+import {lilyPondSource,parseLilyPond} from '../../formats/lilypond/index.js';
 import {compileScore, Transport} from './playback.js';
 import {drawScore} from './render.js';
 
@@ -26,9 +27,21 @@ export function mount(root,{startInTab=false}={}) {
     <div class="notation-library"><label>Saved scores<select data-field="library"><option value="">Choose a score</option></select></label>
       <button data-do="open">Open</button><button data-do="save">Save</button><button data-do="duplicate">Save a copy</button>
       <button data-do="import">Import score</button>
+      <button data-do="lily-open">Edit LilyPond</button>
       <label>Download format<select data-field="exportFormat">${Array.from(exporting,([value,format])=>`<option value="${value}">${format.label}</option>`).join('')}</select></label>
       <button data-do="export">Download</button><button data-do="original">Download original data</button><button data-do="delete-project">Delete saved score</button>
-      <input type="file" accept=".motifetti,.json,.xml,.musicxml,.mxl,.mid,.midi,.ove,.ovex,.scw,.gp,.gp3,.gp4,.gp5,.gpx,.gp8" data-field="file" hidden><output role="status"></output></div>
+      <input type="file" accept=".ly,.motifetti,.json,.xml,.musicxml,.mxl,.mid,.midi,.ove,.ovex,.scw,.gp,.gp3,.gp4,.gp5,.gpx,.gp8" data-field="file" hidden><output role="status"></output></div>
+    <details class="lily-editor">
+      <summary>LilyPond source</summary>
+      <label>Source code<textarea data-field="lilySource" rows="12" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea></label>
+      <div class="notation-actions">
+        <button type="button" class="primary" data-do="lily-apply">Apply to score</button>
+        <button type="button" data-do="lily-play">Play source</button>
+        <button type="button" data-do="lily-download">Download .ly</button>
+        <button type="button" data-do="lily-refresh">Reload from score</button>
+      </div>
+      <p class="lily-status" role="status"></p>
+    </details>
     <div class="notation-layout"><div class="notation-main">
       <div class="notation-transport"><button data-do="play" class="primary">Play</button><button data-do="stop">Stop</button>
         <label>Tempo<input data-field="bpm" type="number" min="20" max="300"></label>
@@ -138,6 +151,26 @@ export function mount(root,{startInTab=false}={}) {
   const abort = new AbortController();
   const transport = new Transport();
   const tabEditor=root.querySelector('.tab-editor');
+  const lilyEditor=root.querySelector('.lily-editor');
+  const lilyField=field('lilySource');
+  const lilyStatus=message=>{lilyEditor.querySelector('.lily-status').textContent=message;};
+  let lilyBaseline='', lilyChanged=false, lilyStale=true;
+  const lilyDraft=()=>lilyChanged;
+  function loadLilySource() {
+    const source=lilyPondSource(score);
+    lilyField.value=source;
+    lilyBaseline=lilyField.value;
+    lilyChanged=false;
+    lilyStale=false;
+    lilyStatus('Edit the source, then apply it to the score or play it.');
+  }
+  function updateLilySource() {
+    lilyStale=true;
+    if(lilyDraft()) lilyStatus('The score has changed. Applying this draft replaces the current score.');
+    else if(lilyEditor.open) {
+      try {loadLilySource();} catch(error) {lilyStatus(error.message);}
+    }
+  }
   const blankScore=startInTab?newTabScore:editableScore;
   const exampleScore=startInTab?demoTabScore:demoScore;
   let activeString=1;
@@ -176,11 +209,12 @@ export function mount(root,{startInTab=false}={}) {
     ({score, selection, partId} = state);
     field('voice').value = state.voice;
   }
-  function change(edit) {
+  function change(edit,{fromLily=false}={}) {
     if (busy) return;
     const previous = snapshot();
     try {
       edit();
+      if(!fromLily && score.sourceExtensions?.lilyCurrent!=null) delete score.sourceExtensions.lilyCurrent;
       cleanTies(score);
       validateScore(score);
       past.push(previous);
@@ -190,7 +224,9 @@ export function mount(root,{startInTab=false}={}) {
       stop();
       refresh();
       status('Unsaved changes');
+      if(!fromLily) updateLilySource();
       queueSave();
+      return true;
     } catch (error) {
       restore(previous);
       refresh();
@@ -201,6 +237,7 @@ export function mount(root,{startInTab=false}={}) {
     if (!from.length || busy) return;
     to.push(snapshot());
     restore(from.pop());
+    updateLilySource();
     dirty = true;
     stop();
     refresh();
@@ -211,6 +248,8 @@ export function mount(root,{startInTab=false}={}) {
     clearTimeout(saveTimer);
     stop();
     score = structuredClone(record.score);
+    lilyChanged=false;
+    updateLilySource();
     project = {id:record.id,revision:record.revision};
     partId = score.parts[0].id;
     if(score.sourceExtensions?.format==='guitar-pro') {
@@ -228,7 +267,7 @@ export function mount(root,{startInTab=false}={}) {
     status(dirty ? 'Unsaved score' : 'Saved on this device');
   }
   function replace(next) {
-    if (dirty && !window.confirm('Replace the open score and discard its unsaved changes?')) return;
+    if ((dirty||lilyDraft()) && !window.confirm('Replace the open score and discard its unsaved changes?')) return;
     showRecord({score:next,id:identity(),revision:0});
     return true;
   }
@@ -399,8 +438,9 @@ export function mount(root,{startInTab=false}={}) {
     field('library').replaceChildren(option('','Choose a score'),...records.map(record=>option(record.id,record.score.metadata.title || 'Untitled score')));
     field('library').value = records.some(item=>item.id===project.id) ? project.id : value;
   }
-  async function save(copy) {
+  async function save(copy,includeDraft=false) {
     if (busy) return;
+    if(includeDraft&&lilyDraft()&&!applyLily()) return;
     clearTimeout(saveTimer);
     busy = true;
     if(!abort.signal.aborted) status('Saving…');
@@ -417,7 +457,7 @@ export function mount(root,{startInTab=false}={}) {
   }
   async function download() {
     const format=exporting.get(field('exportFormat').value);
-    if(format.warning && !window.confirm(format.warning+' Continue?')) return;
+    if(format.warning && !(format.adapter.id==='lilypond'&&score.sourceExtensions?.lilyCurrent!=null) && !window.confirm(format.warning+' Continue?')) return;
     downloadBlob(await format.adapter.export(score),format.extension ?? format.adapter.extension);
   }
   function downloadBlob(file,extension) {
@@ -671,8 +711,22 @@ export function mount(root,{startInTab=false}={}) {
       score.measures.splice(score.measures.indexOf(current()),1);
       selection={measure:score.measures[0].id};
     }),
-    save:()=>save(false),
-    duplicate:()=>save(true),
+    save:()=>save(false,true),
+    duplicate:()=>save(true,true),
+    'lily-open':()=>{
+      lilyEditor.open=true;
+      if(lilyStale&&!lilyDraft()) loadLilySource();
+      lilyField.focus();
+    },
+    'lily-apply':()=>applyLily(),
+    'lily-play':()=>{if(applyLily()) return actions.play();},
+    'lily-refresh':()=>{
+      if(!lilyDraft()||window.confirm('Discard this LilyPond draft and reload from the score?')) loadLilySource();
+    },
+    'lily-download':()=>{
+      if(!lilyDraft()&&lilyStale) loadLilySource();
+      downloadBlob(new Blob([lilyField.value],{type:'text/plain;charset=utf-8'}),'.ly');
+    },
     export:download,
     original:()=>{
       const source=originalScoreFile(score);
@@ -681,7 +735,7 @@ export function mount(root,{startInTab=false}={}) {
     import:()=>field('file').click(),
     open:()=>{
       const record=records.find(item=>item.id===field('library').value);
-      if(record && (!dirty || window.confirm('Open this score and discard unsaved changes?'))) showRecord(record);
+      if(record && ((!dirty&&!lilyDraft()) || window.confirm('Open this score and discard unsaved changes?'))) showRecord(record);
     },
     'delete-project':async()=>{
       if(!project.revision || !window.confirm('Delete this score from the local library?')) return;
@@ -718,6 +772,43 @@ export function mount(root,{startInTab=false}={}) {
       await transport.play(timeline,start,end,loop,(at,running)=>playback(at,running,timeline),countIn,field('clickTrack').checked);
     }
   };
+  function applyLily() {
+    try {
+      if(!lilyDraft()) {
+        if(lilyStale) loadLilySource();
+        return true;
+      }
+      const source=lilyField.value;
+      const next=parseLilyPond(source);
+      const original=score.sourceExtensions?.original;
+      if(score.sourceExtensions?.format==='lilypond'&&typeof original==='string') next.sourceExtensions.original=original;
+      if(!change(()=>{
+        score=next;
+        partId=score.parts[0].id;
+        selection={measure:score.measures[0].id};
+        field('voice').value='1';
+      },{fromLily:true})) return false;
+      lilyBaseline=lilyField.value;
+      lilyChanged=false;
+      lilyStale=false;
+      lilyStatus('LilyPond applied. The score is ready to play.');
+      return true;
+    } catch(error) {
+      lilyEditor.open=true;
+      lilyStatus(error.message);
+      lilyField.focus();
+      return false;
+    }
+  }
+  lilyField.addEventListener('input',()=>{
+    lilyChanged=lilyField.value!==lilyBaseline;
+    lilyStatus(lilyDraft()?'Source draft. Apply it to update the score.':'Source matches the score.');
+  },{signal:abort.signal});
+  lilyEditor.addEventListener('toggle',()=>{
+    if(lilyEditor.open&&lilyStale&&!lilyDraft()) {
+      try {loadLilySource();} catch(error) {lilyStatus(error.message);}
+    }
+  },{signal:abort.signal});
   root.querySelector('.notation').addEventListener('click', async e=>{
     if(ignoreClick) return;
     const action=e.target.closest('[data-do]')?.dataset.do;
@@ -855,6 +946,12 @@ export function mount(root,{startInTab=false}={}) {
       const loaded=await openScoreFile(file);
       if(abort.signal.aborted) return;
       if(replace(loaded)) {
+        if(loaded.sourceExtensions?.format==='lilypond') {
+          lilyEditor.open=true;
+          loadLilySource();
+          field('exportFormat').value='lilypond';
+          status('LilyPond score imported');
+        }
         const warnings=loaded.sourceExtensions?.warnings;
         if(warnings?.length) status(warnings.join(' '));
       }
@@ -876,7 +973,7 @@ export function mount(root,{startInTab=false}={}) {
     if(e.key==='Backspace' || e.key==='Delete') { e.preventDefault(); actions.remove(); }
     if(e.key==='Escape') { selection={measure:current().id}; refresh(); }
   };
-  const beforeUnload=e=>{ if(dirty) {e.preventDefault();e.returnValue='';} };
+  const beforeUnload=e=>{ if(dirty||lilyDraft()) {e.preventDefault();e.returnValue='';} };
   window.addEventListener('beforeunload',beforeUnload,{signal:abort.signal});
   refresh();
   library().catch(error=>{ if(!abort.signal.aborted) tellError(error); });

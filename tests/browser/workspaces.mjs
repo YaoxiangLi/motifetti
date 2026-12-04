@@ -314,6 +314,10 @@ try {
   const tabs=await context.newPage();
   await tabs.goto(origin + prefix + '#tab');
   await tabs.getByRole('heading',{name:'Guitar Tabs',exact:true}).waitFor();
+  await tabs.locator('.tab-engraving svg').first().waitFor();
+  await tabs.getByText('File & library',{exact:true}).click();
+  await tabs.getByRole('button',{name:'New tab',exact:true}).click();
+  await tabs.getByText('File & library',{exact:true}).click();
   const arrangement=tabs.getByRole('region',{name:'Arrangement and mixer'});
   await arrangement.getByRole('button',{name:'Guitar · standard · Measure 1',exact:true}).waitFor();
   await tabs.getByRole('button',{name:'Inspector',exact:true}).click();
@@ -410,22 +414,30 @@ try {
   const guitarDesk=await context.newPage();
   await guitarDesk.goto(origin + prefix + '#tab');
   await guitarDesk.addInitScript(()=>{
-    const start=AudioBufferSourceNode.prototype.start;
-    window.guitarSamplesStarted=0;
-    AudioBufferSourceNode.prototype.start=function(...args) {
-      if(this.buffer?.duration>=19) window.guitarSamplesStarted++;
-      return start.apply(this,args);
+    const connect=AudioNode.prototype.connect;
+    AudioNode.prototype.connect=function(target,...args) {
+      if(target instanceof AudioDestinationNode) {
+        const meter=this.context.createAnalyser();
+        connect.call(this,meter);
+        window.guitarMeter=meter;
+      }
+      return connect.call(this,target,...args);
     };
   });
   await guitarDesk.reload();
-  await guitarDesk.getByRole('button',{name:'Open example',exact:true}).click();
+  await guitarDesk.getByRole('button',{name:'Score + tab',exact:true,pressed:true}).waitFor();
   await guitarDesk.locator('.tab-engraving svg').first().waitFor();
-  await guitarDesk.getByRole('button',{name:'Score + tab',exact:true}).click();
-  await guitarDesk.locator('.tab-engraving svg').first().waitFor();
-  const bank=guitarDesk.waitForResponse(response=>response.url().endsWith('/sounds/guitar/nylon.wav')&&response.ok());
   await guitarDesk.getByRole('button',{name:'Play',exact:true}).click();
-  await bank;
-  await guitarDesk.waitForFunction(()=>window.guitarSamplesStarted>0);
+  await guitarDesk.waitForFunction(()=>{
+    if(!window.guitarMeter) return false;
+    const samples=new Float32Array(window.guitarMeter.fftSize);
+    window.guitarMeter.getFloatTimeDomainData(samples);
+    return samples.some(sample=>Math.abs(sample)>.003);
+  });
+  await guitarDesk.waitForFunction(()=>+document.querySelector('[data-field=seek]').value>.2);
+  await guitarDesk.locator('.at-cursor-beat').waitFor();
+  await guitarDesk.getByRole('button',{name:'Pause',exact:true}).click();
+  await guitarDesk.getByRole('button',{name:'Play',exact:true}).waitFor();
   await guitarDesk.getByRole('button',{name:'Stop',exact:true}).click();
   await guitarDesk.getByRole('button',{name:'Tab',exact:true}).click();
   await guitarDesk.getByRole('button',{name:'Edit notation',exact:true}).click();
@@ -434,8 +446,8 @@ try {
   await secondBar.click();
   assert.equal(await secondBar.getAttribute('aria-pressed'),'true');
   assert.match(await guitarDesk.locator('.tab-measure[data-active=true]').getAttribute('aria-label'),/Measure 2/);
-  assert.equal(await guitarDesk.locator('.compact-system').count(),1);
-  assert.ok((await guitarDesk.locator('.compact-system').boundingBox()).height<150);
+  assert.ok(await guitarDesk.locator('.compact-system').count()>=1);
+  assert.ok((await guitarDesk.locator('.compact-system').first().boundingBox()).height<150);
   const mute=grid.getByRole('button',{name:'Mute Guitar · standard',exact:true});
   await mute.click();
   assert.equal(await mute.getAttribute('aria-pressed'),'true');

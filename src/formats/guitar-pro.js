@@ -219,6 +219,7 @@ export function buildAlphaTabScore(score,sdk,settings=new sdk.Settings()) {
       staff.showTablature=Boolean(part.tuning);
       staff.showStandardNotation=true;
       staff.transpositionPitch=-part.transpose;
+      if(part.fretted&&part.clef==='treble8vb') staff.displayTranspositionPitch=-12;
       let key=score.key;
       for(const measure of score.measures) {
         const bar=new model.Bar();

@@ -4,28 +4,12 @@ function asset(file) {
   return new URL('vendor/alphatab/'+file,document.baseURI).href;
 }
 
-export function createEngraving(host,{select,fail,signal}) {
-  let api, pending, output, data, currentKey, measure=-1, follow=false, request=0;
-  const page=document.createElement('div');
-  const cursor=document.createElement('div');
-  page.className='tab-engraving-sheet';
-  cursor.className='tab-engraving-cursor';
-  cursor.hidden=true;
-  page.append(cursor);
-  host.append(page);
+export function createEngraving(host,{select,fail,signal,onReady,onTime,onState,onBar}) {
+  let api, pending, output, data, currentKey, request=0;
   const notation=document.createElement('div');
-  page.prepend(notation);
+  notation.className='tab-engraving-sheet';
+  host.append(notation);
   const report=error=>{if(!signal.aborted&&!host.hidden) fail(error);};
-
-  function paint() {
-    const bounds=api?.boundsLookup?.findMasterBarByIndex(measure)?.lineAlignedBounds;
-    cursor.hidden=host.hidden||!bounds;
-    if(cursor.hidden) return;
-    Object.assign(cursor.style,{left:bounds.x+'px',top:bounds.y+'px',height:bounds.h+'px'});
-    if(follow&&(bounds.y<host.scrollTop||bounds.y+bounds.h>host.scrollTop+host.clientHeight)) {
-      host.scrollTop=Math.max(0,bounds.y-24);
-    }
-  }
 
   async function show(score,{revision,view,partId,activeOnly,zoom}) {
     host.hidden=false;
@@ -37,10 +21,18 @@ export function createEngraving(host,{select,fail,signal}) {
         api=new sdk.AlphaTabApi(notation,{
           core:{fontDirectory:asset('font/'),useWorkers:false,enableLazyLoading:true,includeNoteBounds:true},
           display:{padding:[12,10,12,10],barsPerRow:-1},
-          player:{enablePlayer:false}
+          player:{playerMode:sdk.PlayerMode.EnabledSynthesizer,soundFont:asset('sonivox.sf2'),
+            scrollElement:host,enableCursor:true,enablePlaybackRangeSelection:false,enableSeekToClick:true}
         });
         api.error.on(report);
-        api.postRenderFinished.on(paint);
+        api.playerReady.on(()=>{if(!signal.aborted&&!host.hidden) onReady();});
+        api.playerStateChanged.on(event=>{if(!signal.aborted&&!host.hidden) onState(event.state===1);});
+        api.playerPositionChanged.on(event=>{
+          if(!signal.aborted&&!host.hidden) onTime(event.currentTime/1000,event.endTime/1000);
+        });
+        api.activeBeatsChanged.on(event=>{
+          if(!signal.aborted&&!host.hidden&&event.activeBeats.length) onBar(event.activeBeats[0].voice.bar.index);
+        });
       }
       const key=[revision,view,partId,activeOnly,zoom].join(':');
       if(currentKey===key&&data===score) return;
@@ -83,13 +75,31 @@ export function createEngraving(host,{select,fail,signal}) {
 
   return {
     show,
-    hide() {host.hidden=true;request++;},
-    mark(index,scroll=false) {
-      if(measure===index&&follow===scroll) return;
-      measure=index;
-      follow=scroll;
-      paint();
+    get ready() {return Boolean(api?.isReadyForPlayback);},
+    get playing() {return !host.hidden&&api?.playerState===1;},
+    play({at,volume,countIn,click,loopBar}) {
+      if(!api?.isReadyForPlayback) return false;
+      api.masterVolume=volume;
+      api.countInVolume=countIn ? 0.7 : 0;
+      api.metronomeVolume=click ? 0.6 : 0;
+      const bar=output.masterBars[loopBar];
+      const startTick=bar?api.tickCache.getMasterBarStart(bar):0;
+      api.playbackRange=bar?{startTick,endTick:startTick+bar.calculateDuration()-1}:null;
+      api.isLooping=Boolean(bar);
+      if(bar) api.tickPosition=startTick;
+      else api.timePosition=at*1000;
+      return api.play();
     },
+    stop(at) {
+      if(api?.isReadyForPlayback) {
+        api.pause();
+        api.playbackRange=null;
+        api.timePosition=at*1000;
+      }
+    },
+    pause() {api?.pause();},
+    volume(value) {if(api?.player) api.masterVolume=value;},
+    hide() {host.hidden=true;request++;},
     destroy() {request++;api?.destroy();}
   };
 }

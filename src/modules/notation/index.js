@@ -1,5 +1,5 @@
 import {guitarFlags,guitarChoices,guitarSounds,noteTechniques,eventTechniques} from '../../music/model/guitar-techniques.js';
-import {tuningPresets, stringsOf, frettedPitch, makeFrettedPart, retunePart, assignFingerings, newTabScore, demoTabScore} from '../../music/model/fretted.js';
+import {tuningPresets, stringsOf, frettedPitch, makeFrettedPart, retunePart, assignFingerings, newTabScore, fingerstyleStudy} from '../../music/model/fretted.js';
 import {setupTabWorkspace} from '../tab/workspace.js';
 import {createEngraving} from '../tab/engraving.js';
 import {clefAt,clefs} from '../../music/model/clefs.js';
@@ -179,9 +179,9 @@ export function mount(root,{startInTab=false}={}) {
     }
   }
   const blankScore=startInTab?newTabScore:editableScore;
-  const exampleScore=startInTab?demoTabScore:demoScore;
+  const exampleScore=startInTab?fingerstyleStudy:demoScore;
   let activeString=1;
-  let score = blankScore(), project = {id:identity(), revision:0}, records = [];
+  let score = startInTab?exampleScore():blankScore(), project = {id:identity(), revision:0}, records = [];
   let partId = score.parts[0].id, selection = {measure:score.measures[0].id};
   let past = [], future = [], busy = false, dirty = false, position = 0, activePlayback = new Set();
   let saveTimer, clipboard, audioStarting=false, audioRequest=0;
@@ -191,7 +191,6 @@ export function mount(root,{startInTab=false}={}) {
   }
   field('value').value = '4';
   if(startInTab) {
-    field('view').value='tab';
     field('singlePart').checked=true;
   }
   const current = () => score.measures.find(measure => measure.id === selection.measure) ?? score.measures[0];
@@ -206,9 +205,17 @@ export function mount(root,{startInTab=false}={}) {
   }
   const pitch = () => event()?.pitches.find(note => note.id === selection.pitch) ?? event()?.pitches[0];
   const tellError = error => status(error.message);
-  let engraved=false, engravingRevision=0;
+  let engraved=startInTab, engravingRevision=0;
   const engraving=startInTab?createEngraving(root.querySelector('.tab-engraving'),{
     signal:abort.signal,
+    onReady() {button('play').disabled=false;button('play').textContent=engraving.playing?'Pause':'Play';},
+    onState(playing) {button('play').textContent=playing?'Pause':'Play';},
+    onTime(at,total) {
+      position=at;
+      if(total>0) field('seek').max=total;
+      field('seek').value=at;
+    },
+    onBar(index) {tabWorkspace?.mark(score.measures[index]?.id);},
     select({partId:nextPart,measureId,voice,entry}) {
       partId=nextPart;
       field('voice').value=voice;
@@ -229,7 +236,6 @@ export function mount(root,{startInTab=false}={}) {
       selection={measure:nextId};
       stop(compileScore(score).starts[score.measures.findIndex(measure=>measure.id===nextId)]);
       refresh();
-      if(engraved) engraving.mark(score.measures.findIndex(measure=>measure.id===nextId),true);
       const target=[...surface.querySelectorAll('.tab-measure,.score-slot')].find(node=>
         node.dataset.measure===nextId&&(!node.dataset.part||node.dataset.part===partId));
       target?.scrollIntoView({block:'nearest',inline:'nearest'});
@@ -252,7 +258,9 @@ export function mount(root,{startInTab=false}={}) {
       });
     }
   }):null;
+  if(startInTab) field('view').value='combined';
   function stop(at = 0) {
+    engraving?.stop(at);
     transport.stop(at);
     audioStarting=false;
     audioRequest++;
@@ -262,7 +270,6 @@ export function mount(root,{startInTab=false}={}) {
     for (const item of activePlayback) item.classList.remove('sounding');
     activePlayback.clear();
     tabWorkspace?.mark(null);
-    engraving?.mark(score.measures.indexOf(current()));
   }
   function snapshot() { return {score:structuredClone(score), selection:{...selection}, partId, voice:field('voice').value}; }
   function restore(state) {
@@ -324,9 +331,10 @@ export function mount(root,{startInTab=false}={}) {
       const guitar=score.parts.find(part=>part.fretted&&part.tuning?.length);
       if(guitar) {
         partId=guitar.id;
-        field('view').value='tab';
+        field('view').value=startInTab?'combined':'tab';
       }
     }
+    if(startInTab&&!engraved) field('view').value='tab';
     selection = {measure:score.measures[0].id};
     past = [];
     future = [];
@@ -421,10 +429,13 @@ export function mount(root,{startInTab=false}={}) {
     data.hidden=!dataView;
     if(engraving) {
       root.querySelector('.tab-workspace').dataset.engraved=String(showEngraving);
+      tabWorkspace.reading(showEngraving);
+      button('play').disabled=showEngraving&&!engraving.ready;
+      if(button('play').disabled) button('play').textContent='Loading sound…';
+      else if(button('play').textContent==='Loading sound…') button('play').textContent='Play';
       button('tab-render').hidden=dataView;
       button('tab-render').textContent=showEngraving?'Edit notation':'Engraved view';
       if(showEngraving) {
-        engraving.mark(score.measures.indexOf(current()));
         void engraving.show(score,{revision:engravingRevision,view,partId,
           activeOnly:view==='tab'||field('singlePart').checked,zoom:+field('zoom').value/100});
       } else engraving.hide();
@@ -570,7 +581,6 @@ export function mount(root,{startInTab=false}={}) {
     if(tabWorkspace) {
       const occurrence=running&&timeline.occurrences.findLast(item=>item.at<=at);
       tabWorkspace.mark(occurrence?.id??null);
-      if(engraved) engraving.mark(occurrence?score.measures.findIndex(measure=>measure.id===occurrence.id):score.measures.indexOf(current()),running);
     }
     const ids=new Set(timeline.cursors.filter(item=>item.at<=at && item.end>at).map(item=>item.id));
     for(const item of activePlayback) if(!ids.has(item.dataset.event)) {
@@ -891,6 +901,7 @@ export function mount(root,{startInTab=false}={}) {
       await library();
     },
     'tab-render':()=>{
+      stop(position);
       engraved=!engraved;
       redraw();
       if(!engraved) surface.focus({preventScroll:true});
@@ -911,6 +922,14 @@ export function mount(root,{startInTab=false}={}) {
     },
     stop:()=>stop(),
     play:async()=>{
+      if(engraved&&!['data','roll'].includes(field('view').value)) {
+        if(engraving.playing) {engraving.pause();return;}
+        const end=Number(field('seek').max);
+        engraving.play({at:position>=end?0:position,volume:+field('master').value,
+          countIn:field('countIn').checked,click:field('clickTrack').checked,
+          loopBar:field('loop').checked?score.measures.indexOf(current()):-1});
+        return;
+      }
       if(audioStarting||transport.running) {stop(transport.position);return;}
       const timeline=compileScore(score);
       const loop=field('loop').checked;
@@ -1059,8 +1078,11 @@ export function mount(root,{startInTab=false}={}) {
     part().clef=field('tabPreset').value.startsWith('bass')?'bass':'treble8vb';
   });
   if(tabWorkspace) field('value').onchange=()=>tabWorkspace.rhythm(+field('value').value);
-  for(const name of ['view','zoom','singlePart']) field(name).onchange=redraw;
-  field('master').oninput=()=>{transport.volume=+field('master').value;};
+  for(const name of ['view','zoom','singlePart']) field(name).onchange=()=>{
+    if(engraving?.playing||transport.running) stop(position);
+    redraw();
+  };
+  field('master').oninput=()=>{transport.volume=+field('master').value;engraving?.volume(+field('master').value);};
   field('seek').oninput=()=>stop(+field('seek').value);
   field('title').onchange=()=>change(()=>{score.metadata.title=field('title').value.trim();});
   field('bpm').onchange=()=>change(()=>{score.bpm=+field('bpm').value;});
@@ -1120,7 +1142,13 @@ export function mount(root,{startInTab=false}={}) {
           status('LilyPond score imported');
         }
         const warnings=loaded.sourceExtensions?.warnings;
-        if(warnings?.length) status(warnings.join(' '));
+        if(warnings?.length&&startInTab) {
+          const details=document.createElement('details');
+          const summary=document.createElement('summary');
+          summary.textContent='Import notes';
+          details.append(summary,document.createTextNode(warnings.join(' ')));
+          root.querySelector('output').replaceChildren(details);
+        } else if(warnings?.length) status(warnings.join(' '));
       }
     }
     catch(error) { if(!abort.signal.aborted) tellError(error); }
@@ -1161,6 +1189,11 @@ export function mount(root,{startInTab=false}={}) {
   const beforeUnload=e=>{ if(dirty||lilyDraft()) {e.preventDefault();e.returnValue='';} };
   window.addEventListener('beforeunload',beforeUnload,{signal:abort.signal});
   refresh();
+  const openingProject=project.id;
+  const pinned=startInTab&&savedTabExample();
+  if(pinned) getScoreProject(pinned).then(record=>{
+    if(record&&!abort.signal.aborted&&!dirty&&project.id===openingProject&&!engraving.playing) showRecord(record);
+  }).catch(tellError);
   library().catch(error=>{ if(!abort.signal.aborted) tellError(error); });
   return ()=>{
     abort.abort();

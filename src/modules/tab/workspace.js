@@ -113,13 +113,14 @@ export function setupTabWorkspace(section,{signal,navigate,mix,onRhythm}) {
       setPanel(index,show);
     },{signal});
   });
+  let reader=false;
   const sizePanels=()=>{
-    setPanel(0,!compact.matches);
-    setPanel(1,!compact.matches);
-    setPanel(2,true);
+    setPanel(0,!reader&&!compact.matches);
+    setPanel(1,!reader&&!compact.matches);
+    setPanel(2,!reader);
   };
   // Keep fret entry visible and editing-ready on phone when opening the workspace.
-  const initialSize=()=>{sizePanels();if(compact.matches) setPanel(0,true);};
+  const initialSize=()=>{sizePanels();if(!reader&&compact.matches) setPanel(0,true);};
   initialSize();
   compact.addEventListener('change',initialSize,{signal});
   layout.dataset.workspace='guitar';
@@ -221,6 +222,19 @@ export function setupTabWorkspace(section,{signal,navigate,mix,onRhythm}) {
   }
   return {
     draw,mark,
+    reading(value) {
+      if(value===reader) return;
+      reader=value;
+      if(reader) {
+        otherViews.append(fields,panelControls);
+        transportOptions.hidden=true;
+      } else {
+        transportOptions.append(fields);
+        transportOptions.hidden=false;
+        controls.append(panelControls);
+      }
+      initialSize();
+    },
     display:value=>viewButtons.forEach((button,key)=>button.setAttribute('aria-pressed',String(value===key))),
     showTools:()=>{
       if(compact.matches) setPanel(1,false);

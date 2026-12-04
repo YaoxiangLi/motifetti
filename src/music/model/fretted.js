@@ -102,3 +102,33 @@ export function demoTabScore() {
   score.measures.push(second);
   return validateScore(score);
 }
+
+// Original eight-bar fingerstyle study. Positions are ordered from bass to melody.
+export function fingerstyleStudy() {
+  const score=demoTabScore();
+  const part=score.parts[0];
+  const chords=[
+    [[5,3],[4,2],[3,0],[2,1],[1,0]],
+    [[6,3],[4,0],[3,0],[2,0],[1,3]],
+    [[5,0],[4,2],[3,2],[2,1],[1,0]],
+    [[4,0],[3,2],[2,3],[1,2],[1,3]],
+    [[5,2],[4,0],[3,2],[2,0],[1,2]],
+    [[6,0],[5,2],[4,2],[3,0],[1,0]]
+  ];
+  for(const [index,shape] of chords.entries()) {
+    const bar=makeMeasure();
+    for(const [beat,tone] of [0,1,2,3,4,3,2,1].entries()) {
+      const [string,fret]=shape[tone];
+      bar.events.push({id:crypto.randomUUID(),partId:part.id,voice:1,value:8,dots:0,
+        velocity:[88,65,71,68,82,66,72,63][beat],
+        pitches:[{...frettedPitch(part,string,fret),id:crypto.randomUUID(),techniques:{letRing:true}}]});
+    }
+    if(index===chords.length-1) {
+      bar.events.splice(4,4,{...bar.events[4],value:2,pitches:shape.map(([string,fret])=>({
+        ...frettedPitch(part,string,fret),id:crypto.randomUUID()
+      }))});
+    }
+    score.measures.push(bar);
+  }
+  return validateScore(score);
+}

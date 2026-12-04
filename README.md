@@ -115,3 +115,5 @@ Import GP3 through GP8 in Guitar Tabs or Sheet Music. Choose **Guitar Pro 7+ (.g
 ### Guitar techniques and sounds
 
 In **Guitar Tabs**, select an occupied fret and open **Guitar techniques** in the inspector. Edit articulations for that string or change the stroke, picking, and envelope for the whole event. Choose a steel-string acoustic, clean electric, overdriven electric, or bass sound per part. [Technique and playback guide](docs/V3.2-GUITAR-TECHNIQUES.md)
+
+Guitar Tabs opens an eight-bar nylon-guitar study in Score + tab. Its engraved player uses alphaTab and a bundled General MIDI SoundFont for articulation, instrument changes and beat-following playback. Import a GP file and choose **File & library → Use current score as example** to open your own piece on subsequent visits. **Edit notation** opens the fret editor.

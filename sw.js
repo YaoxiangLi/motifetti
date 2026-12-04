@@ -1,5 +1,5 @@
-const RELEASE = "faab404d12e53373ba45";
-const ASSETS = ["assets/Bravura-CEAu5fi8.woff2","assets/audio-D33fzPP1.js","assets/index-CaDSpntm.js","assets/index-WBQH4E9w.css","assets/metronome-CAafNYp6.js","assets/midi-DIP0alUh.js","assets/midi-file-DvkSJMXq.js","assets/notation-szK8fKKM.js","assets/tab-D73RAK1c.js","assets/tuner-DpBoLVON.js","assets/worker-fSqde9so.js","favicon.svg","icons/motifetti-180.png","icons/motifetti-192.png","icons/motifetti-512.png","index.html","licenses/Bravura-OFL.txt","licenses/alphaTab-MPL-2.0.txt","licenses/fflate.txt","licenses/midi-file.txt","manifest.webmanifest","vendor/alphatab/alphaTab.core.min.mjs"];
+const RELEASE = "a150c9505387e0bca45d";
+const ASSETS = ["assets/Bravura-CEAu5fi8.woff2","assets/audio-D33fzPP1.js","assets/index-CTdjlaHG.js","assets/index-DQwZPHyP.css","assets/metronome-CAafNYp6.js","assets/midi-DIP0alUh.js","assets/midi-file-DvkSJMXq.js","assets/notation-DwXjbNyn.js","assets/tab-CMvJY7DP.js","assets/tuner-DpBoLVON.js","assets/worker-fSqde9so.js","favicon.svg","icons/motifetti-180.png","icons/motifetti-192.png","icons/motifetti-512.png","index.html","licenses/Bravura-OFL.txt","licenses/alphaTab-MPL-2.0.txt","licenses/fflate.txt","licenses/midi-file.txt","manifest.webmanifest","vendor/alphatab/alphaTab.core.min.mjs"];
 // The build inserts the release hash and bundled file list below.
 const files = new Set(ASSETS.map(path => new URL(path, self.registration.scope).href));
 const shell = new URL('./index.html', self.registration.scope).href;

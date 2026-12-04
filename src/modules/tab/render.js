@@ -20,6 +20,7 @@ export function drawTablature(surface, score, selection, part, voice, activeStri
     const active=selection.measure===measure.id;
     const section=append(surface,'section',null,'tab-measure');
     section.dataset.active=String(active);
+    section.dataset.measure=measure.id;
     const heading=append(section,'h2','Measure '+(index+1)+' · '+measure.beats+'/'+measure.unit);
     const table=append(section,'table',null,'tab-table');
     table.setAttribute('aria-label',heading.textContent+' tablature');

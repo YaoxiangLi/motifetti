@@ -42,3 +42,117 @@
 .guitar-technique-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:8px}
 .tab-technique {display:block;color:#24554f;font-size:.72rem;line-height:1.2;padding:3px 0}
 @media print { .guitar-techniques {display:none} }
+
+main:has(.tab-workspace) {width:min(1600px,calc(100% - 44px));max-width:none}
+.tab-workspace {--desk:#edf1ed;--panel:#fbfcf8;--seam:#cfd9d0;--accent:#0b665e;--deep:#253a33;--wash:#e0f1e8;padding:16px 0 22px}
+.tab-workspace .notation-title {align-items:center;margin:0;gap:12px;padding:13px 16px;background:#fefaf4;border:1px solid var(--seam);border-radius:15px 15px 0 0}
+.tab-workspace .notation-title h1 {font-size:clamp(1.4rem,3vw,2rem);letter-spacing:-.045em}
+.tab-workspace .notation-title .notation-actions {align-items:center}
+.tab-workspace .tab-status {display:block;margin:0;padding:4px 16px;background:#fefaf4;color:#4a6258;border:1px solid var(--seam);border-block:0;min-height:13px;font-size:.78rem}
+.tab-workspace .tab-status:empty {padding:0;min-height:0}
+.tab-workspace .tab-files {position:relative}
+.tab-workspace summary {cursor:pointer}
+.tab-workspace .tab-files > summary {list-style:none;padding:8px 12px;border:1px solid #c8d4ca;border-radius:8px;background:white;font-weight:700;font-size:.8rem;min-height:38px;align-content:center}
+.tab-workspace .tab-files > summary::after {content:" ▾";color:var(--accent)}
+.tab-workspace .tab-files > .notation-library {position:absolute;right:0;top:calc(100% + 6px);z-index:8;width:min(360px,calc(100vw - 48px));box-shadow:0 5px 20px #24453722;background:#f9fbf7;border:1px solid var(--seam)}
+.tab-workspace .tab-files .notation-library label {min-width:145px}
+.tab-command {display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;padding:8px 12px;background:#e1ede5;border:1px solid var(--seam)}
+.tab-workspace :is(.notation-transport,.notation-views) {background:none;border:0;padding:0;align-items:center}
+.tab-workspace .notation-transport {flex:1 1 570px}
+.tab-workspace .notation-views {flex:1 0 auto}
+.tab-panel-controls {display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.tab-workspace button:is([aria-expanded=true],[aria-pressed=true]) {border-color:#519087;background:#d8ece2;color:#204942}
+.tab-workspace button.primary {background:var(--accent);border-color:var(--accent);color:white}
+.tab-workspace .notation-layout {gap:8px;align-items:stretch;background:var(--desk);border:1px solid var(--seam);border-top:0;padding:8px;grid-template-columns:minmax(0,1fr)}
+.tab-workspace .notation-layout:has(.tab-tools:not([hidden])) {grid-template-columns: minmax(155px,194px) minmax(0,1fr)}
+.tab-workspace .notation-layout:has(.notation-inspector:not([hidden])) {grid-template-columns:minmax(0,1fr) minmax(195px,231px)}
+.tab-workspace .notation-layout:has(.tab-tools:not([hidden])):has(.notation-inspector:not([hidden])) {grid-template-columns:minmax(155px,194px) minmax(0,1fr) minmax(195px,231px)}
+.tab-workspace :is(.tab-tools,.notation-inspector,.notation-main) {min-width:0;background:var(--panel);border:1px solid var(--seam);border-radius:9px;color:var(--deep)}
+.tab-workspace :is(.tab-tools,.notation-inspector)[hidden] {display:none}
+.tab-workspace :is(.tab-tools,.notation-inspector) {padding:11px;max-height:min(68vh,780px);overflow:auto;align-content:start}
+.tab-workspace .tab-tools > h2,.tab-workspace .notation-inspector > h2:first-child {margin:0 0 8px;padding:0;border:0;font-size:.86rem;font-weight:800}
+.tab-workspace .notation-inspector > h2:first-child {margin-bottom:0}
+.tab-workspace .tab-editor,.tab-workspace .guitar-techniques {background:none;border:0;padding:0}
+.tab-workspace .tab-editor .notation-actions {align-items:stretch;margin-top:8px}
+.tab-workspace .tab-editor label {flex:1 1 60px}
+.tab-workspace :is(.tab-editor,.notation-inspector) .notation-actions>* {max-width:100%}
+.tab-workspace :is(.notation-inspector details,.guitar-techniques fieldset) {background:#edf3ec;border-color:var(--seam);min-width:0}
+.tab-workspace .guitar-techniques {padding:6px}
+.tab-workspace .guitar-technique-grid {grid-template-columns:minmax(0,1fr)}
+.tab-workspace .tab-rhythm {display:grid;grid-template-columns:minmax(0,1fr) 65px;flex:1 0 100%}
+.tab-workspace :is(button,select,input:not([type=checkbox],[type=range],[type=file])) {border-color:var(--seam)}
+.tab-workspace .notation-main {background:#e0e7de;padding:12px}
+.tab-workspace .notation-paper {max-width:1060px;margin:auto;padding:20px 16px 12px;min-height:325px;border:1px solid #d3dcd0;border-radius:5px;background:#fffefa}
+.tab-workspace .score-title {font-size:clamp(1.2rem,3vw,1.65rem);margin:0 0 12px}
+.tab-workspace .score-surface {max-height:min(59vh,706px);overscroll-behavior:contain}
+.tab-workspace .tab-measure {background:none;border:0;border-top:1px solid #dbe3d8;border-radius:0;margin:0;padding:10px 0}
+.tab-workspace .tab-measure[data-active=true] {border-color:#72a69a}
+.tab-workspace .tab-table tbody th {background:#fffefa}
+.tab-workspace .tab-table tbody tr {background:linear-gradient(transparent calc(50% - .5px),#aab9ac calc(50% - .5px) calc(50% + .5px),transparent calc(50% + .5px))}
+.tab-workspace .tab-table .tab-position {color:#26382e;background:#fffefa;min-height:32px;border-color:transparent}
+.tab-workspace .tab-table .tab-position[aria-pressed=true] {background:#d8ece2;border-color:#519087;color:#204942}
+.tab-workspace .tab-table .tab-position.sounding {background:#fff0b8;border-color:#a78046}
+.tab-workspace .tab-table .tab-event {min-height:30px}
+.tab-workspace .tab-combined {border-top:2px solid var(--seam);margin-top:12px}
+.tab-workspace .tab-arrangement {position:relative;padding:10px 12px;background:#f3f7f0;border:1px solid var(--seam);border-top:0;border-radius:0 0 12px 12px}
+.tab-workspace .tab-arrangement h2 {font-size:.92rem;margin:4px 0 12px}
+.tab-arrangement-nav {position:absolute;top:6px;right:10px;display:flex;align-items:center;gap:7px;font-size:.75rem}
+.tab-workspace .tab-arrangement-nav button {min-height:32px}
+.tab-arrangement-scroll {overflow:auto;max-height:180px;overscroll-behavior:contain}
+.tab-track-grid {border-collapse:separate;border-spacing:3px;width:max-content;text-align:left}
+.tab-track-grid th,.tab-track-grid td {padding:0}
+.tab-track-grid thead th {position:sticky;top:0;z-index:2;background:#f3f7f0}
+.tab-track-grid .tab-track-heading {position:sticky;left:0;z-index:1;background:#f3f7f0;font-size:.75rem}
+.tab-track-grid thead .tab-track-heading {z-index:3}
+.tab-track-strip {display:flex;align-items:center;gap:4px;border-left:3px solid var(--track-accent);padding-left:4px}
+.tab-workspace .tab-track-grid button {min-height:32px;min-width:35px;padding:3px 6px;border-radius:4px}
+.tab-workspace button.tab-track-name {width:clamp(94px,12vw,170px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.tab-workspace button.tab-bar-cell {display:block;width:39px;background:#f9fbf7}
+.tab-workspace button.tab-bar-cell[data-filled=true] {background:color-mix(in srgb,var(--track-accent) 30%,#fff);border-color:var(--track-accent)}
+.tab-workspace button.tab-bar-cell[aria-pressed=true] {outline:2px solid var(--deep);outline-offset:-3px}
+.tab-workspace button.tab-bar-cell[data-playing=true] {background:#fff0b8;border-color:#9d702a}
+@media(max-width:830px) {
+  main:has(.tab-workspace) {width:calc(100% - 24px)}
+  .tab-workspace .notation-layout:has(.tab-tools:not([hidden])),.tab-workspace .notation-layout:has(.notation-inspector:not([hidden])) {grid-template-columns:minmax(0,1fr)}
+  .tab-workspace .notation-main {grid-row:1}
+  .tab-workspace :is(.tab-tools,.notation-inspector) {max-height:none}
+  .tab-workspace .tab-editor .notation-actions {align-items:end}
+  .tab-workspace .tab-rhythm {flex:0 1 auto}
+  .tab-workspace .tab-arrangement-scroll {max-height:200px}
+  .tab-workspace .tab-track-grid button,.tab-workspace .tab-table .tab-position {min-height:44px}
+  .tab-workspace .tab-table th,.tab-workspace .tab-table td {min-width:44px}
+}
+@media(max-width:520px) {
+  .tab-workspace .notation-title {padding:10px}
+  .tab-workspace .notation-title .notation-actions {gap:4px}
+  .tab-workspace .tab-files > .notation-library {position:static;width:100%;margin:6px 0 0;box-shadow:none}
+  .tab-workspace .notation-transport {flex-basis:100%}
+  .tab-workspace .notation-views {flex:1 1 100%;flex-wrap:wrap}
+  .tab-workspace .notation-main {padding:6px}
+  .tab-workspace .notation-paper {padding:13px 7px 4px;min-height:260px}
+}
+@media print {
+  .tab-workspace :is(.tab-command,.tab-tools,.tab-arrangement,.tab-status) {display:none}
+  .tab-workspace .notation-layout,.tab-workspace .notation-main,.tab-workspace .notation-paper {display:block;padding:0;border:0;background:white}
+  .tab-workspace .score-surface {max-height:none;overflow:visible}
+}
+.tab-duration-palette {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-bottom:8px}
+.tab-workspace .tab-duration-palette button {font-size:1.32rem;padding:3px;min-height:36px}
+@media(max-width:830px) {
+  .tab-duration-palette {grid-template-columns:repeat(7,minmax(0,1fr));max-width:380px}
+  .tab-workspace .tab-duration-palette button {min-height:44px}
+}
+.tab-workspace .lily-editor:not([open]) {display:none}
+.tab-play-options {position:relative}
+.tab-play-options summary {font-size:.8rem;font-weight:700;background:#fffefa;border:1px solid var(--seam);border-radius:8px;padding:8px;min-height:38px;align-content:center}
+.tab-play-fields {position:absolute;left:0;top:calc(100% + 4px);z-index:5;background:#fbfcf8;border:1px solid var(--seam);border-radius:9px;padding:8px;width:165px;box-shadow:0 4px 12px #24453720}
+.tab-workspace .tab-duration-palette button {height:38px;line-height:1}
+.tab-workspace .notation-transport input[data-field=bpm] {width:70px}
+@media(max-width:830px) {.tab-workspace .tab-duration-palette button {height:44px}}
+@media(max-width:520px) {
+  .tab-workspace .tab-single-part {width:100%;min-height:32px;order:3}
+  .tab-workspace .notation-transport {gap:5px}
+}
+.tab-workspace .tab-single-part[hidden] {display:none}
+.tab-workspace .tab-table :is(.tab-position,.tab-event) {font-size:calc(.8rem * var(--score-zoom,1))}
+.tab-workspace .tab-table tbody th {font-size:calc(.8rem * var(--score-zoom,1))}

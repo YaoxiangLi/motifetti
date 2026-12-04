@@ -1,6 +1,7 @@
 import {guitarFlags,guitarChoices,guitarSounds,noteTechniques,eventTechniques} from '../../music/model/guitar-techniques.js';
 import {tuningPresets, stringsOf, frettedPitch, makeFrettedPart, retunePart, assignFingerings, newTabScore, demoTabScore} from '../../music/model/fretted.js';
 import {drawTablature} from '../tab/render.js';
+import {setupTabWorkspace} from '../tab/workspace.js';
 import {clefAt,clefs} from '../../music/model/clefs.js';
 import {fretFor, guitarTuning, mixerGroups, percussion} from '../../music/model/instruments.js';
 import {editableScore, demoScore, duration, noteValues, makeMeasure, makePart, validateScore, cleanTies,
@@ -196,6 +197,36 @@ export function mount(root,{startInTab=false}={}) {
   }
   const pitch = () => event()?.pitches.find(note => note.id === selection.pitch) ?? event()?.pitches[0];
   const tellError = error => status(error.message);
+  const tabWorkspace=startInTab?setupTabWorkspace(root.querySelector('.notation'),{
+    signal:abort.signal,
+    navigate(nextPart,nextMeasure) {
+      const nextId=nextMeasure??current().id;
+      partId=nextPart??partId;
+      selection={measure:nextId};
+      stop(compileScore(score).starts[score.measures.findIndex(measure=>measure.id===nextId)]);
+      refresh();
+      const target=[...surface.querySelectorAll('.tab-measure,.score-slot')].find(node=>
+        node.dataset.measure===nextId&&(!node.dataset.part||node.dataset.part===partId));
+      target?.scrollIntoView({block:'nearest',inline:'nearest'});
+    },
+    onRhythm(value) {
+      if(event()) {
+        change(()=>{
+          event().value=value;
+          delete event().spacer;
+        });
+      } else {
+        field('value').value=value;
+        tabWorkspace.rhythm(value);
+      }
+    },
+    mix(id,key) {
+      change(()=>{
+        const track=score.parts.find(item=>item.id===id);
+        track[key]=!track[key];
+      });
+    }
+  }):null;
   function stop(at = 0) {
     transport.stop(at);
     position = at;
@@ -203,6 +234,7 @@ export function mount(root,{startInTab=false}={}) {
     button('play').textContent = 'Play';
     for (const item of activePlayback) item.classList.remove('sounding');
     activePlayback.clear();
+    tabWorkspace?.mark(null);
   }
   function snapshot() { return {score:structuredClone(score), selection:{...selection}, partId, voice:field('voice').value}; }
   function restore(state) {
@@ -341,13 +373,16 @@ export function mount(root,{startInTab=false}={}) {
     for (const name of ['pitch-up','pitch-down']) button(name).disabled = !pitch();
     button('remove-part').disabled = score.parts.length < 2;
     button('remove-measure').disabled = score.measures.length < 2;
+    tabWorkspace?.draw(score,partId,current().id);
+    tabWorkspace?.rhythm(+field('value').value);
     redraw();
   }
   function redraw() {
     const view = field('view').value;
     surface.hidden = view === 'data' || view === 'roll';
     data.hidden = !surface.hidden;
-    const inTab=view==='tab';
+    const inTab=view==='tab'||view==='combined';
+    if(tabWorkspace) field('singlePart').closest('label').hidden=view==='tab'||view==='roll'||view==='data';
     tabEditor.hidden=!inTab;
     root.querySelector('.guitar-techniques').hidden=!inTab;
     const rhythmHost=root.querySelector(inTab?'.tab-rhythm':'.score-rhythm');
@@ -358,11 +393,26 @@ export function mount(root,{startInTab=false}={}) {
     root.querySelector('.notation-keys').hidden=inTab;
     surface.classList.toggle('tab-surface',inTab);
     surface.setAttribute('aria-label',inTab?'Tablature. Select a string and enter a fret.':'Score. Use A through G to enter notes.');
-    if(inTab) drawTablature(surface,score,selection,part(),+field('voice').value,activeString);
+    if(view==='tab') drawTablature(surface,score,selection,part(),+field('voice').value,activeString);
     else if (!surface.hidden) {
       const visible = field('singlePart').checked ? {...score,parts:score.parts.filter(item=>
         item.id===partId || item.grandStaffOf===partId || item.id===part().grandStaffOf)} : score;
       drawScore(surface,visible,{...selection,range:new Set(selectedEntries().map(entry=>entry.id))},partId,+field('voice').value,view === 'linear');
+    }
+    if(view==='combined') {
+      const tabs=document.createDocumentFragment();
+      drawTablature(tabs,score,selection,part(),+field('voice').value,activeString);
+      const sections=new Map([...tabs.children].map(section=>[section.dataset.measure,section]));
+      for(const system of surface.querySelectorAll('.score-system')) {
+        const ids=new Set([...system.querySelectorAll('.score-slot')].map(slot=>slot.dataset.measure));
+        const tab=document.createElement('div');
+        tab.className='tab-combined';
+        for(const id of ids) {
+          const section=sections.get(id);
+          if(section) tab.append(section);
+        }
+        system.after(tab);
+      }
     }
     surface.style.setProperty('--score-zoom',field('zoom').value/100);
     data.replaceChildren();
@@ -472,6 +522,10 @@ export function mount(root,{startInTab=false}={}) {
     position=at;
     field('seek').value=at;
     button('play').textContent=running?'Pause':'Play';
+    if(tabWorkspace) {
+      const occurrence=running&&timeline.occurrences.findLast(item=>item.at<=at);
+      tabWorkspace.mark(occurrence?.id??null);
+    }
     const ids=new Set(timeline.cursors.filter(item=>item.at<=at && item.end>at).map(item=>item.id));
     for(const item of activePlayback) if(!ids.has(item.dataset.event)) {
       item.classList.remove('sounding');
@@ -535,6 +589,31 @@ export function mount(root,{startInTab=false}={}) {
     });
   },{signal:abort.signal});
   surface.addEventListener('pointercancel',()=>{drag=null;},{signal:abort.signal});
+  function moveTabCursor(key) {
+    if(!tabWorkspace||!['tab','combined'].includes(field('view').value)) return false;
+    const entries=voiceEntries();
+    let index=event()?entries.indexOf(event()):entries.length;
+    if(key==='ArrowUp'||key==='ArrowDown') {
+      activeString=Math.max(1,Math.min(stringsOf(part()).length,activeString+(key==='ArrowUp'?-1:1)));
+    } else if(key==='ArrowLeft'||key==='ArrowRight') {
+      const distance=key==='ArrowRight'?1:-1;
+      index+=distance;
+      if(index<0||index>entries.length) {
+        const other=score.measures[score.measures.indexOf(current())+distance];
+        if(!other) return true;
+        selection={measure:other.id};
+        const next=voiceEntries();
+        index=distance>0?0:next.length;
+      }
+    } else return false;
+    const entry=voiceEntries()[index];
+    const head=entry?.pitches.find(note=>note.string===activeString);
+    selection={measure:current().id,event:entry?.id,pitch:head?.id};
+    field('tabFret').value=head?.fret??0;
+    refresh();
+    surface.querySelector('.tab-position[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+    return true;
+  }
   function setTabFret() {
     const input=field('tabFret');
     if(input.value==='' || !input.checkValidity()) throw new Error('Enter a fret from 0 to 24.');
@@ -747,7 +826,7 @@ export function mount(root,{startInTab=false}={}) {
     },
     print:()=>{
       const view=field('view').value;
-      field('view').value=view==='tab'?'tab':'page';
+      field('view').value=['tab','combined'].includes(view)?view:'page';
       redraw();
       const settings=document.createElement('style');
       settings.textContent='@page { size: '+field('paper').value+'; margin: '+Number(field('margin').value)+'mm; }';
@@ -828,7 +907,9 @@ export function mount(root,{startInTab=false}={}) {
       refresh();
       const row=surface.querySelector('.tab-measure[data-active=true]');
       if(row) row.scrollLeft=scroll;
+      tabWorkspace?.showTools();
       field('tabFret').focus({preventScroll:true});
+      if(tabWorkspace) field('tabFret').select();
       return;
     }
     const target=e.target.closest('[data-event]');
@@ -866,6 +947,11 @@ export function mount(root,{startInTab=false}={}) {
     redraw();
   };
   field('tabFret').onkeydown=e=>{
+    if(e.altKey&&moveTabCursor(e.key)) {
+      e.preventDefault();
+      field('tabFret').select();
+      return;
+    }
     if(e.key==='Enter') {
       e.preventDefault();
       try { setTabFret(); } catch(error) {tellError(error);}
@@ -892,6 +978,7 @@ export function mount(root,{startInTab=false}={}) {
     part().fretted=true;
     part().clef=field('tabPreset').value.startsWith('bass')?'bass':'treble8vb';
   });
+  if(tabWorkspace) field('value').onchange=()=>tabWorkspace.rhythm(+field('value').value);
   for(const name of ['view','zoom','singlePart']) field(name).onchange=redraw;
   field('master').oninput=()=>{transport.volume=+field('master').value;};
   field('seek').oninput=()=>stop(+field('seek').value);
@@ -924,7 +1011,7 @@ export function mount(root,{startInTab=false}={}) {
   });
   for(const name of ['tuning','capo']) field(name).onchange=()=>change(()=>{
     retunePart(score,part(),field('tuning').value.trim().split(/[ ,]+/).map(Number),
-      +field('capo').value,field('view').value==='tab');
+      +field('capo').value,['tab','combined'].includes(field('view').value));
   });
   field('meter').onchange=()=>change(()=>{
     [current().beats,current().unit]=field('meter').value.split('/').map(Number);
@@ -960,6 +1047,11 @@ export function mount(root,{startInTab=false}={}) {
     field('file').value='';
   };
   surface.onkeydown=e=>{
+    if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&moveTabCursor(e.key)) {
+      e.preventDefault();
+      surface.focus({preventScroll:true});
+      return;
+    }
     if(e.metaKey || e.ctrlKey) {
       if(e.key.toLowerCase()==='c' && event()) { e.preventDefault(); actions['copy-event'](); }
       if(e.key.toLowerCase()==='x' && event()) {e.preventDefault();actions['cut-event']();}

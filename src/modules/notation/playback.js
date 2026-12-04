@@ -9,7 +9,7 @@ export function compileScore(score) {
   const notes = [], cursors = [], starts = [], ends = [], clicks = [], tied = new Map();
   const solo = score.parts.some(part => part.solo);
   const parts = new Map(score.parts.map(part => [part.id, part]));
-  const sequence = [];
+  const sequence = [], occurrences = [];
   const dynamicsByVoice = new Map();
   const strings = new Map();
   let repeatStart = 0;
@@ -29,6 +29,7 @@ export function compileScore(score) {
   for (const [occurrence, {measure,index}] of sequence.entries()) {
     const seconds = position => timeNumber(position) * 240 / tempos[index];
     starts[index] ??= start;
+    occurrences.push({id:measure.id,at:start});
     const offsets = new Map();
     const graceByVoice = new Map();
     for (const event of measure.events) {
@@ -117,7 +118,7 @@ export function compileScore(score) {
       dynamicsByVoice.clear();
     }
   }
-  return {notes: notes.sort((a,b) => a.at - b.at), cursors, starts, ends, clicks, length: start};
+  return {notes: notes.sort((a,b) => a.at - b.at), cursors, starts, ends, clicks, length: start, occurrences};
 }
 
 export class Transport {

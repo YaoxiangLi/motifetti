@@ -106,12 +106,12 @@ Open **Guitar Tabs** and select a string in the tab. Enter a fret and choose **S
 
 Add standard, drop D or DADGAD guitar, 7- and 8-string guitar, or 4-, 5- and 6-string bass. Custom open pitches and capo are under **Part and mixer**. Retuning in the tab view keeps fret positions and updates pitches. Changing tuning in staff view keeps written pitches if all fingerings remain playable.
 
-Switch **View** between Tablature and Score to see the same edits. Both workspaces share the saved score library, accompaniment, playback controls, native files and supported interchange formats. [Guitar Tabs release notes](docs/V3-RELEASE.md)
+Use the rhythm palette to change the selected note’s duration. Use **View** to switch between Tablature, Score, and Score + tab. Click a track or measure in **Arrangement** to navigate, and use **M** or **S** for mute or solo. The toolbar can collapse **Edit tools**, **Inspector**, and **Arrangement** for more room. Use **File & library** for saved scores and format downloads. Both workspaces share the score library, playback, native files and supported interchange formats. [Guitar Tabs release notes](docs/V3-RELEASE.md)
 
 ### Guitar Pro files
 
-Import GP3 through GP8 in Guitar Tabs or Sheet Music. Choose **Guitar Pro 7+ (.gp)** to download an edited score, or **Download original data** to retrieve the imported file. [Guitar Pro compatibility and verification](docs/V3.1-GUITAR-PRO.md)
+Import GP3 through GP8 in Guitar Tabs or Sheet Music. Choose **Guitar Pro 7+ (.gp)** under **File & library** in Guitar Tabs to download an edited score, or **Download original data** to retrieve the imported file. [Guitar Pro compatibility and verification](docs/V3.1-GUITAR-PRO.md)
 
 ### Guitar techniques and sounds
 
-In **Guitar Tabs**, select an occupied fret and open **Guitar techniques**. Edit articulations for that string or change the stroke, picking, and envelope for the whole event. Choose a steel-string acoustic, clean electric, overdriven electric, or bass sound per part. [Technique and playback guide](docs/V3.2-GUITAR-TECHNIQUES.md)
+In **Guitar Tabs**, select an occupied fret and open **Guitar techniques** in the inspector. Edit articulations for that string or change the stroke, picking, and envelope for the whole event. Choose a steel-string acoustic, clean electric, overdriven electric, or bass sound per part. [Technique and playback guide](docs/V3.2-GUITAR-TECHNIQUES.md)

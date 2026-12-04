@@ -18,7 +18,7 @@ export async function testMIDI(browser,url,screenshots) {
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     await page.goto(url+'#midi');
-    await page.getByRole('heading',{name:'MIDI Studio',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'Motifetti Studio',exact:true}).waitFor();
     await page.screenshot({path:screenshots+'/midi-studio.png',fullPage:true});
     await page.getByRole('button',{name:'New project',exact:true}).click();
     const button=name=>page.locator('[data-act="'+name+'"]');

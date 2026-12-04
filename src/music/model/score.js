@@ -90,11 +90,22 @@ export function nextEvent(score, measure, event) {
   return following && voiceEvents(following, event.partId, event.voice)[0];
 }
 
+function slurTargets(score) {
+  const events=score.measures.flatMap(measure=>measure.events);
+  const positions=new Map(events.map((e,i)=>[e.id,{event:e,index:i}]));
+  return event=>{
+    const to=positions.get(event.slurTo);
+    return to&&to.index>positions.get(event.id).index&&event.pitches.length&&to.event.pitches.length&&
+      to.event.partId===event.partId&&to.event.voice===event.voice;
+  };
+}
+
 export function cleanTies(score) {
+  const validSlur=slurTargets(score);
   for (const measure of score.measures) for (const event of measure.events) {
     if (!event.slurTo && !event.pitches.some(pitch => pitch.tie)) continue;
     const next = nextEvent(score, measure, event);
-    if (event.slurTo && next?.id !== event.slurTo) delete event.slurTo;
+    if (event.slurTo && !validSlur(event)) delete event.slurTo;
     for (const pitch of event.pitches) {
       if (!next?.pitches.some(target => target.id === pitch.tie && pitchLabel(target) === pitchLabel(pitch))) delete pitch.tie;
     }
@@ -129,6 +140,7 @@ export function validateScore(score) {
   if (score.layout?.margin != null) check(integer(score.layout.margin,8,35), 'Invalid print margin.');
   if (score.layout?.paper != null) check(['A4','Letter'].includes(score.layout.paper), 'Invalid print paper.');
   for (const gain of Object.values(score.mix?.groupGain ?? {})) check(typeof gain==='number' && gain>=0 && gain<=1, 'Invalid group level.');
+  const validSlur=slurTargets(score);
   const parts = new Map(score.parts.map(part => [part.id,part]));
   for (const measure of score.measures) {
     unique(measure.id);
@@ -166,7 +178,7 @@ export function validateScore(score) {
       check(compareTime(end, measureSpan(measure)) <= 0, 'These notes exceed the measure length.');
       offsets.set(key, end);
       const next = (event.slurTo || event.pitches.some(pitch => pitch.tie)) && nextEvent(score, measure, event);
-      if (event.slurTo) check(event.pitches.length && next?.pitches.length && next.id === event.slurTo, 'A slur must connect adjacent sounded events.');
+      if (event.slurTo) check(validSlur(event), 'A slur must end on a later sounded event in the same voice.');
       for (const pitch of event.pitches) {
         unique(pitch.id);
         validateTechniques(pitch,['slide','vibrato','harmonic'],Object.keys(guitarFlags));

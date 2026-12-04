@@ -365,3 +365,5 @@ nav a {
   .top {flex-wrap:wrap;gap:8px;padding-block:10px}
   .top nav {order:3;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:100%}
 }
+.future>div {min-width:0;overflow-wrap:anywhere}
+@media(max-width:650px) {.future {grid-template-columns:1fr}}

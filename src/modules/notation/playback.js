@@ -1,3 +1,5 @@
+import {loadInstruments,instrumentVoice} from '../midi/instruments.js';
+import {scheduleRegion} from '../midi/audio-regions.js';
 import {noteTechniques,eventTechniques} from '../../music/model/guitar-techniques.js';
 import {guitarPatch,harmonicPitch} from './guitar-voice.js';
 import {unlock} from '../../core/audio.js';
@@ -131,6 +133,7 @@ export class Transport {
   #master;
   #routes;
   #samples;
+  #instruments;
   #sampledGuitars;
   constructor({sampledGuitars=false}={}) {this.#sampledGuitars=sampledGuitars;}
   set volume(value) {
@@ -138,6 +141,7 @@ export class Transport {
     if (this.#master) this.#master.gain.setTargetAtTime(value, this.#context.currentTime, .02);
   }
   #origin;
+  get scheduledStart() {return this.#origin+this.#offset;}
   #offset = 0;
   get position() { return this.running ? Math.min(this.#end, Math.max(this.#offset, this.#context.currentTime - this.#origin)) : this.#offset; }
   #end = 0;
@@ -148,26 +152,15 @@ export class Transport {
     const generation = this.#generation;
     const context = await unlock();
     if (generation !== this.#generation) return;
+    this.#instruments=timeline.instrumentBank?await loadInstruments():null;
     const samples=this.#sampledGuitars?await loadGuitarSamples(context,timeline.notes):null;
     if (generation !== this.#generation) return;
     this.#samples=samples;
-    this.#context = context;
-    this.#master = context.createGain();
-    this.#master.gain.value = this.#volume;
-    const limiter=context.createDynamicsCompressor();
-    this.#master.connect(limiter).connect(context.destination);
-    const echo=context.createDelay(.4);
-    echo.delayTime.value=.16;
-    const wet=context.createGain();
-    wet.gain.value=.28;
-    echo.connect(wet).connect(this.#master);
-    const warm=context.createBiquadFilter();
-    warm.type='lowpass';
-    warm.frequency.value=750;
-    warm.connect(this.#master);
-    this.#routes={echo,warm,wet,limiter};
+    this.#setup(context);
     this.#end = end;
     const notes = timeline.notes.filter(note => note.end > offset && note.at < end);
+    for(const region of timeline.audio??[]) if(region.end>offset&&region.at<end) notes.push(region);
+    if(timeline.audio?.length) notes.sort((a,b)=>a.at-b.at);
     if(metronome) {
       for(const {at,accent} of timeline.clicks) if(at>=offset && at<end) {
         notes.push({at,end:at+.032,midi:accent?94:86,pan:0,gain:.38});
@@ -205,7 +198,12 @@ export class Transport {
         const note = notes[index++];
         const at = Math.max(now, this.#origin + Math.max(offset, note.at));
         const until = this.#origin + Math.min(end, note.end);
-        if (until > at) this.#sound(context, note, at, until);
+        if(until<=at) continue;
+        if(note.buffer) {
+          const node=scheduleRegion(context,note,this.#master,at,until,Math.max(0,at-this.#origin-note.at));
+          this.#nodes.add(node);
+          node.addEventListener('ended',()=>this.#nodes.delete(node),{once:true});
+        } else this.#sound(context,note,at,until);
       }
       update(this.position, true);
       this.#timer = setTimeout(tick, 20);
@@ -213,7 +211,42 @@ export class Transport {
     tick();
   }
 
+  #setup(context) {
+    this.#context = context;
+    this.#master = context.createGain();
+    this.#master.gain.value = this.#volume;
+    const limiter=context.createDynamicsCompressor();
+    this.#master.connect(limiter).connect(context.destination);
+    const echo=context.createDelay(.4);
+    echo.delayTime.value=.16;
+    const wet=context.createGain();
+    wet.gain.value=.28;
+    echo.connect(wet).connect(this.#master);
+    const warm=context.createBiquadFilter();
+    warm.type='lowpass';
+    warm.frequency.value=750;
+    warm.connect(this.#master);
+    this.#routes={echo,warm,wet,limiter};
+  }
+
+  async render(timeline,end) {
+    const frames=Math.ceil((end+.25)*44100);
+    if(frames>44100*60*30) throw new Error('WAV mixdown supports projects up to 30 minutes.');
+    const context=new OfflineAudioContext(2,frames,44100);
+    this.#instruments=timeline.instrumentBank?await loadInstruments():null;
+    this.#setup(context);
+    for(const note of timeline.notes) this.#sound(context,note,note.at,note.end);
+    for(const region of timeline.audio??[]) scheduleRegion(context,region,this.#master,region.at,region.end,0);
+    return context.startRendering();
+  }
+
   #sound(context, note, at, end) {
+    if(this.#instruments&&note.program!=null) {
+      for(const source of instrumentVoice(context,this.#instruments,note,this.#master,at,end)) {
+        this.#nodes.add(source);source.addEventListener('ended',()=>this.#nodes.delete(source),{once:true});
+      }
+      return;
+    }
     const sample=sampledGuitar(context,this.#samples,note);
     const oscillator=sample?.source??context.createOscillator();
     const gain = context.createGain();

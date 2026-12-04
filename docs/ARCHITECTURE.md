@@ -27,3 +27,9 @@ Built-in playback uses the shared Web Audio transport. Hardware playback schedul
 ## LilyPond source
 
 The LilyPond adapter tokenizes bounded input and builds the existing versioned score model. Pitch and rhythm state stay in the adapter, and exact rational spacers preserve timing in parallel voices. The source draft stays independent of the committed score until it parses and validates. The score library stores both the canonical score and the synchronized source. Graphical edits regenerate source on demand and keep the original import accessible. The browser bundles no GNU LilyPond executable and treats input as score data without executing Scheme or fetching includes.
+
+## Shared score playback and Studio audio
+
+Sheet Music and Guitar Tabs share one alphaTab renderer and SoundFont player per mounted workspace. The editor keeps its editable surface while the same player supplies audio. WAV transfer renders stereo PCM from the score synthesizer, stores a Studio project in IndexedDB, and navigates to that project. Studio retains the existing MIDI project discriminator for backwards compatibility. Optional audio regions store source bytes in the project, time in seconds for source trims, and ticks for arrangement placement. Live playback and offline bounce share the same region envelope, effect chain, instrument voices and master routing.
+
+Theory exercises can use the existing Web Audio context and pitch calculations independently of a score. Analysis of an imported audio region belongs in a worker. Its output should become an editable MIDI clip only after the musician explicitly requests transcription. Recognition of printed scores and polyphonic audio needs a separate benchmark and fixture corpus.

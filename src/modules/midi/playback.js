@@ -3,7 +3,7 @@ import {clock} from './model.js';
 export function compileSequence(song, first, last, useMIDI) {
   const time=clock(song.tempos);
   const notes=[], midi=[];
-  const solo=song.tracks.some(part=>part.solo);
+  const solo=song.tracks.some(part=>part.solo)||song.audioRegions?.some(region=>region.solo);
   for(const part of song.tracks) {
     if(part.mute||(solo&&!part.solo)) continue;
     const events=[...part.controls].sort((a,b)=>a.tick-b.tick);
@@ -35,13 +35,13 @@ export function compileSequence(song, first, last, useMIDI) {
       } else {
         const instrument=events.findLast(e=>e.tick<=start&&e.type==='programChange')?.programNumber??part.program;
         notes.push({at:time.secondsAt(start),end:time.secondsAt(end),midi:note.pitch,
-          gain:part.gain*note.velocity/127,pan:part.pan,program:instrument,
+          velocity:note.velocity,gain:part.gain*note.velocity/127,pan:part.pan,program:instrument,
           pluck:instrument>=24&&instrument<=39,sound:instrument>=32?'bass':instrument>=29?'drive':instrument>=26?'clean':'acoustic',
           drum:channel===9?note.pitch:undefined});
       }
     }
   }
-  return {notes:notes.sort((a,b)=>a.at-b.at),midi:midi.sort((a,b)=>a.at-b.at||a.order-b.order),clicks:[]};
+  return {instrumentBank:true,notes:notes.sort((a,b)=>a.at-b.at),midi:midi.sort((a,b)=>a.at-b.at||a.order-b.order),clicks:[]};
 }
 
 export function midiBytes(data) {

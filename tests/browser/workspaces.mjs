@@ -1,3 +1,4 @@
+import {testStudioAudio} from './studio-audio.mjs';
 import {demoScore, makePart} from '../../src/music/model/score.js';
 import {deflateSync} from 'node:zlib';
 import {writeFile} from 'node:fs/promises';
@@ -201,7 +202,7 @@ try {
     await page.setViewportSize({width, height});
     for (const route of ['home','metronome','tuner','notation']) {
       await page.locator('nav [href="#' + route + '"]').click();
-      await page.locator({home:'.cards', metronome:'.m-dial', tuner:'.tn-screen', notation:'.score-surface'}[route]).waitFor();
+      await page.locator({home:'.cards', metronome:'.m-dial', tuner:'.tn-screen', notation:'.tab-engraving svg'}[route]).first().waitFor();
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
         route + ' overflows at ' + width + 'px');
       await screenshot(route + '-' + width);
@@ -210,6 +211,7 @@ try {
   assert.deepEqual(errors, []);
   const scorePage = await context.newPage();
   await scorePage.goto(origin + prefix + '#notation');
+  await scorePage.getByRole('button',{name:'New',exact:true}).click();
   await scorePage.locator('.score-surface').focus();
   await scorePage.keyboard.press('G');
   await scorePage.locator('.score-event').waitFor();
@@ -222,6 +224,7 @@ try {
   await scorePage.getByRole('button',{name:'Save',exact:true}).click();
   await scorePage.getByText('Saved on this device').waitFor();
   await scorePage.reload();
+  await scorePage.getByRole('button',{name:'Edit notation',exact:true}).click();
   await scorePage.locator('[data-field=library]').selectOption({label:'First light'});
   await scorePage.getByRole('button',{name:'Open',exact:true}).click();
   await scorePage.getByRole('button',{name:'Play',exact:true}).click();
@@ -352,6 +355,7 @@ try {
   await tabs.getByRole('button',{name:'Save',exact:true}).click();
   await tabs.getByText('Saved on this device').waitFor();
   await tabs.goto(origin + prefix + '#notation');
+  await tabs.getByRole('button',{name:'Edit notation',exact:true}).click();
   await tabs.locator('[data-field=library]').selectOption({label:'Untitled tab'});
   await tabs.getByRole('button',{name:'Open',exact:true}).click();
   assert.equal(await tabs.locator('.score-event [data-pitch]').count(),2);
@@ -380,6 +384,7 @@ try {
     name:'test.ly',mimeType:'text/plain',buffer:Buffer.from(lily)
   });
   await lilyPage.getByText('LilyPond score imported',{exact:true}).waitFor();
+  await lilyPage.getByRole('button',{name:'Edit notation',exact:true}).click();
   const source=lilyPage.locator('[data-field=lilySource]');
   assert.equal(await source.inputValue(),lily);
   assert.equal(await lilyPage.locator('.score-event [data-pitch]').count(),5);
@@ -397,6 +402,7 @@ try {
   await lilyPage.getByRole('button',{name:'Save',exact:true}).click();
   await lilyPage.getByText('Saved on this device',{exact:true}).waitFor();
   await lilyPage.reload();
+  await lilyPage.getByRole('button',{name:'Edit notation',exact:true}).click();
   await lilyPage.locator('[data-field=library]').selectOption({label:'LilyPond browser score'});
   await lilyPage.getByRole('button',{name:'Open',exact:true}).click();
   await lilyPage.getByRole('button',{name:'Edit LilyPond',exact:true}).click();
@@ -489,6 +495,7 @@ try {
   await guitarDesk.close();
   console.log('Guitar workspace arrangement, mixer, combined view and responsive panels passed.');
   await testTuner(browser, origin + prefix);
+  await testStudioAudio(browser,origin+prefix);
   await testMIDI(browser,origin+prefix,screenshots);
   console.log('MIDI Studio editing, virtual MIDI recording/routing, file exchange, persistence and responsive layout passed.');
   console.log('Production subpath, offline tools, metronome, synthetic input and tuner permissions, notation entry and persistence, playback, print and responsive layout passed.');

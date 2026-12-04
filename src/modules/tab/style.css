@@ -196,3 +196,26 @@ main:has(.tab-workspace) {width:min(1600px,calc(100% - 44px));max-width:none}
   .tab-workspace[data-engraved=true] .notation-views {gap:4px}
   .tab-workspace[data-engraved=true] .notation-views :is(button,summary) {font-size:.75rem;padding:5px 7px;min-height:38px}
 }
+.tab-engraving.synth-background {position:absolute;visibility:hidden;pointer-events:none;width:640px;height:1px;overflow:hidden;max-width:100%}
+.notation-paper {position:relative}
+.sheet-workspace[data-engraved=true] .notation-layout {grid-template-columns:minmax(0,1fr)}
+.sheet-workspace[data-engraved=true] .notation-inspector,.sheet-workspace[data-engraved=true] .score-title {display:none}
+.sheet-workspace[data-engraved=true] .notation-paper {background:#fff;max-width:1160px;margin:auto}
+.sheet-workspace .tab-engraving {max-height:70dvh}
+.sheet-workspace[data-engraved=true] .notation-title p,.sheet-workspace[data-engraved=true] .lily-editor:not([open]),.sheet-workspace[data-engraved=true] :is([data-do=undo],[data-do=redo]):disabled {display:none}
+.sheet-workspace .sheet-menu {position:relative}
+.sheet-menu>summary {cursor:pointer;border:1px solid #cdd5ce;border-radius:8px;background:white;padding:8px;font-size:.84rem;font-weight:650}
+.sheet-menu>.notation-library,.sheet-menu>div {position:absolute;top:100%;right:0;z-index:9;background:#fafbf7;border:1px solid #cdd5ce;border-radius:8px;padding:10px;width:min(320px,78vw);box-shadow:0 4px 12px #2434241a}
+.sheet-menu>div {width:160px}
+.sheet-workspace[data-engraved=true] .notation-main {padding:6px;background:#eff2ed}
+.sheet-workspace[data-engraved=true] .notation-paper {padding:5px;border:1px solid #d3ddd4}
+.sheet-workspace[data-engraved=true] .notation-views {padding-block:3px}
+.sheet-workspace output:not(:empty) {display:block;padding:6px}
+.sheet-workspace .notation-title {align-items:center}
+@media(max-width:550px) {
+  .sheet-workspace .notation-title {padding:6px}
+  .sheet-workspace .sheet-menu>.notation-library {position:fixed;inset:12% 4% auto;width:92%;max-height:68dvh;overflow:auto}
+  .sheet-workspace .notation-views label,.sheet-workspace .notation-transport label {font-size:.7rem}
+}
+.sheet-workspace .tab-view-modes[hidden],.sheet-workspace .tab-view-modes button[hidden] {display:none}
+.sheet-workspace .tab-view-modes button[aria-pressed=true] {background:#d9ece4;border-color:#69a296}

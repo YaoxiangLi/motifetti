@@ -73,3 +73,12 @@ test('rejects includes, Scheme, unsupported commands and wrong bar lengths',()=>
   assert.throws(()=>parseLilyPond(String.raw`{ c'4 \custom }`),/Line 1.*custom/);
   assert.throws(()=>parseLilyPond(String.raw`{ c'4 | d'4 }`),/Bar check failed at measure 1/);
 });
+
+test('lyrics, multi-note slurs and two volta endings survive regenerated LilyPond',()=>{
+  const s=parseLilyPond(String.raw`\score { << \new Staff { \repeat volta 2 { c'4( d' e' f') } \alternative { { g'1 } { a'1 } } } \addlyrics { one two three four five six } >> }`);
+  delete s.sourceExtensions.lilyCurrent;
+  const copy=parseLilyPond(lilyPondSource(s));
+  assert.deepEqual(copy.measures.map(m=>m.ending),[undefined,1,2]);
+  assert.deepEqual(copy.measures.flatMap(m=>m.events.map(e=>e.lyric)),['one','two','three','four','five','six']);
+  assert.equal(copy.measures[0].events[0].slurTo,copy.measures[0].events[3].id);
+});

@@ -1,3 +1,4 @@
+import {setupSheetWorkspace} from './sheet-workspace.js';
 import {guitarFlags,guitarChoices,guitarSounds,noteTechniques,eventTechniques} from '../../music/model/guitar-techniques.js';
 import {tuningPresets, stringsOf, frettedPitch, makeFrettedPart, retunePart, assignFingerings, newTabScore, fingerstyleStudy} from '../../music/model/fretted.js';
 import {setupTabWorkspace} from '../tab/workspace.js';
@@ -20,13 +21,13 @@ const eventChoices=['picking','stroke','fade','attack','wah'];
 const techniqueSelect=(key,label)=>`<label>${label}<select data-field="tech-${key}">${choicesMarkup(guitarChoices[key])}</select></label>`;
 
 const identity = () => crypto.randomUUID();
-const tabExampleKey='motifetti.tab.example';
-function savedTabExample() {
-  try {return localStorage.getItem(tabExampleKey);}
-  catch {return null;}
-}
-
 export function mount(root,{startInTab=false}={}) {
+  const tabExampleKey=startInTab?'motifetti.tab.example':'motifetti.notation.example';
+  function savedTabExample() {
+    try {return localStorage.getItem(tabExampleKey);}
+    catch {return null;}
+  }
+
   root.innerHTML = `<section class="notation">
     <header class="notation-title"><div><h1>${startInTab?'Guitar Tabs':'Sheet Music'}</h1><p>${startInTab?'Write guitar and bass parts by string and fret.':'Compose, play and print your score.'}</p></div>
       <div class="notation-actions"><button data-do="new">New</button><button data-do="demo">Open example</button><button data-do="print">Print</button></div></header>
@@ -34,9 +35,9 @@ export function mount(root,{startInTab=false}={}) {
       <button data-do="open">Open</button><button data-do="save">Save</button><button data-do="duplicate">Save a copy</button>
       <button data-do="import">Import score</button>
       <button data-do="lily-open">Edit LilyPond</button>
-      ${startInTab?'<button data-do="set-example">Use current score as example</button><button data-do="reset-example" hidden>Restore built-in example</button>':''}
+      <button data-do="set-example">Use current score as example</button><button data-do="reset-example" hidden>Restore built-in example</button>
       <label>Download format<select data-field="exportFormat">${Array.from(exporting,([value,format])=>`<option value="${value}">${format.label}</option>`).join('')}</select></label>
-      <button data-do="export">Download</button><button data-do="original">Download original data</button><button data-do="delete-project">Delete saved score</button>
+      <button data-do="export">Download</button><button data-do="svg">Export SVG</button><button data-do="png">Export PNG</button><button data-do="wave">Export WAV</button><button data-do="studio">Open in Studio</button><button data-do="original">Download original data</button><button data-do="delete-project">Delete saved score</button>
       <input type="file" accept=".ly,.motifetti,.json,.xml,.musicxml,.mxl,.mid,.midi,.ove,.ovex,.scw,.gp,.gp3,.gp4,.gp5,.gpx,.gp8" data-field="file" hidden><output role="status"></output></div>
     <details class="lily-editor">
       <summary>LilyPond source</summary>
@@ -88,7 +89,7 @@ export function mount(root,{startInTab=false}={}) {
           ${techniqueSelect('picking','Tremolo picking')}${techniqueSelect('stroke','Stroke')}${techniqueSelect('fade','Volume envelope')}${techniqueSelect('attack','Attack')}${techniqueSelect('wah','Wah pedal')}
         </div></fieldset>
       </details>
-      <div class="notation-paper"><div class="score-title"></div><div class="score-surface" tabindex="0" aria-label="Score. Use A through G to enter notes."></div>${startInTab?'<div class="tab-engraving" aria-label="Engraved score" hidden></div>':''}<div class="score-data" hidden></div><a class="notation-credits" href="https://alphatab.net/" hidden>♪ alphaTab.net</a></div>
+      <div class="notation-paper"><div class="score-title"></div><div class="score-surface" tabindex="0" aria-label="Score. Use A through G to enter notes."></div><div class="tab-engraving" aria-label="Engraved score" hidden></div><div class="score-data" hidden></div><a class="notation-credits" href="https://alphatab.net/" hidden>♪ alphaTab.net</a></div>
       <p class="notation-keys">Click a staff to place a note. A–G enters pitches, R enters a rest, Shift-click selects a range. Delete removes the selection.</p>
     </div><aside class="notation-inspector">
       <label>Score title<input data-field="title" maxlength="120"></label>
@@ -181,7 +182,7 @@ export function mount(root,{startInTab=false}={}) {
   const blankScore=startInTab?newTabScore:editableScore;
   const exampleScore=startInTab?fingerstyleStudy:demoScore;
   let activeString=1;
-  let score = startInTab?exampleScore():blankScore(), project = {id:identity(), revision:0}, records = [];
+  let score = exampleScore(), project = {id:identity(), revision:0}, records = [];
   let partId = score.parts[0].id, selection = {measure:score.measures[0].id};
   let past = [], future = [], busy = false, dirty = false, position = 0, activePlayback = new Set();
   let saveTimer, clipboard, audioStarting=false, audioRequest=0;
@@ -205,11 +206,18 @@ export function mount(root,{startInTab=false}={}) {
   }
   const pitch = () => event()?.pitches.find(note => note.id === selection.pitch) ?? event()?.pitches[0];
   const tellError = error => status(error.message);
-  let engraved=startInTab, engravingRevision=0;
-  const engraving=startInTab?createEngraving(root.querySelector('.tab-engraving'),{
+  let engraved=true, engravingRevision=0, engravingFailed=false;
+  const eventNodes=new Map();
+  let queuedPlay=false;
+  const engraving=createEngraving(root.querySelector('.tab-engraving'),{
     signal:abort.signal,
-    onReady() {button('play').disabled=false;button('play').textContent=engraving.playing?'Pause':'Play';},
-    onState(playing) {button('play').textContent=playing?'Pause':'Play';},
+    onReady() {
+      button('play').disabled=false;
+      button('play').textContent=engraving.playing?'Pause':'Play';
+      if(queuedPlay) {queuedPlay=false;void actions.play();}
+    },
+    onState(playing) {button('play').textContent=playing?'Pause':'Play';if(!playing) highlight([]);},
+    onBeats(ids) {if(engraving.playing) highlight(ids);},
     onTime(at,total) {
       position=at;
       if(total>0) field('seek').max=total;
@@ -223,11 +231,12 @@ export function mount(root,{startInTab=false}={}) {
       refresh();
     },
     fail() {
+      engravingFailed=true;
       engraved=false;
       redraw();
       status('The engraved view could not open this score. The editor is available.');
     }
-  }):null;
+  });
   const tabWorkspace=startInTab?setupTabWorkspace(root.querySelector('.notation'),{
     signal:abort.signal,
     navigate(nextPart,nextMeasure) {
@@ -259,7 +268,10 @@ export function mount(root,{startInTab=false}={}) {
     }
   }):null;
   if(startInTab) field('view').value='combined';
+  const sheetWorkspace=startInTab?null:setupSheetWorkspace(root);
+  if(!startInTab) root.querySelector('.notation').classList.add('sheet-workspace');
   function stop(at = 0) {
+    queuedPlay=false;
     engraving?.stop(at);
     transport.stop(at);
     audioStarting=false;
@@ -276,7 +288,7 @@ export function mount(root,{startInTab=false}={}) {
     ({score, selection, partId} = state);
     field('voice').value = state.voice;
   }
-  function change(edit,{fromLily=false}={}) {
+  function change(edit,{fromLily=false,fretChange}={}) {
     if (busy) return;
     const previous = snapshot();
     try {
@@ -284,7 +296,14 @@ export function mount(root,{startInTab=false}={}) {
       if(!fromLily && score.sourceExtensions?.lilyCurrent!=null) delete score.sourceExtensions.lilyCurrent;
       cleanTies(score);
       validateScore(score);
-      if(score.sourceExtensions?.format==='guitar-pro') score.sourceExtensions.tabEngravingEdited=true;
+      if(score.sourceExtensions?.format==='guitar-pro') {
+        const ext=score.sourceExtensions;
+        if(fretChange&&!ext.tabEngravingEdited) {
+          const edits=ext.fretOverrides??=[];
+          const old=edits.find(p=>p.path.join(',')===fretChange.path.join(',')&&p.string===fretChange.string);
+          if(old) old.fret=fretChange.fret;else edits.push(fretChange);
+        } else {ext.tabEngravingEdited=true;delete ext.fretOverrides;}
+      }
       engravingRevision++;
       past.push(previous);
       if (past.length > 80) past.shift();
@@ -321,7 +340,8 @@ export function mount(root,{startInTab=false}={}) {
     clearTimeout(saveTimer);
     stop();
     score = structuredClone(record.score);
-    engraved=startInTab&&score.measures.some(measure=>measure.events.some(event=>event.pitches.length));
+    engravingFailed=false;
+    engraved=(startInTab||engraved)&&score.measures.some(measure=>measure.events.some(event=>event.pitches.length));
     engravingRevision++;
     lilyChanged=false;
     updateLilySource();
@@ -331,9 +351,10 @@ export function mount(root,{startInTab=false}={}) {
       const guitar=score.parts.find(part=>part.fretted&&part.tuning?.length);
       if(guitar) {
         partId=guitar.id;
-        field('view').value=startInTab?'combined':'tab';
+        field('view').value=startInTab?'combined':engraved?'page':'tab';
       }
     }
+    if(!startInTab&&engraved&&!score.parts.some(p=>p.tuning)&&['tab','combined'].includes(field('view').value)) field('view').value='page';
     if(startInTab&&!engraved) field('view').value='tab';
     selection = {measure:score.measures[0].id};
     past = [];
@@ -428,16 +449,17 @@ export function mount(root,{startInTab=false}={}) {
     surface.hidden=dataView||showEngraving;
     data.hidden=!dataView;
     if(engraving) {
-      root.querySelector('.tab-workspace').dataset.engraved=String(showEngraving);
-      tabWorkspace.reading(showEngraving);
-      button('play').disabled=showEngraving&&!engraving.ready;
+      root.querySelector('.notation').dataset.engraved=String(showEngraving);
+      sheetWorkspace?.(showEngraving,Boolean(part().tuning?.length));
+      tabWorkspace?.reading(showEngraving);
+      button('play').disabled=!engravingFailed&&!engraving.ready;
       if(button('play').disabled) button('play').textContent='Loading sound…';
       else if(button('play').textContent==='Loading sound…') button('play').textContent='Play';
       button('tab-render').hidden=dataView;
       button('tab-render').textContent=showEngraving?'Edit notation':'Engraved view';
-      if(showEngraving) {
+      if(!engravingFailed) {
         void engraving.show(score,{revision:engravingRevision,view,partId,
-          activeOnly:view==='tab'||field('singlePart').checked,zoom:+field('zoom').value/100});
+          background:!showEngraving,activeOnly:view==='tab'||field('singlePart').checked,zoom:+field('zoom').value/100});
       } else engraving.hide();
       root.querySelector('.notation-credits').hidden=showEngraving||score.sourceExtensions?.format!=='guitar-pro';
     }
@@ -457,7 +479,7 @@ export function mount(root,{startInTab=false}={}) {
       const activeOnly=view==='tab'||field('singlePart').checked;
       const visible=activeOnly?{...score,parts:score.parts.filter(item=>item.id===partId||
         (view!=='tab'&&(item.grandStaffOf===partId||item.id===part().grandStaffOf)))}:score;
-      if(view==='tab'||tabWorkspace) {
+      if(view==='tab'||view==='combined'||tabWorkspace) {
         const position={top:surface.scrollTop,left:surface.scrollLeft};
         const available=Math.max(260,surface.clientWidth);
         const layout={mode:view,activeString,available:available/(+field('zoom').value/100)};
@@ -467,6 +489,12 @@ export function mount(root,{startInTab=false}={}) {
         surface.scrollLeft=position.left;
       } else drawScore(surface,visible,{...selection,range:new Set(selectedEntries().map(entry=>entry.id))},
         partId,+field('voice').value,view==='linear');
+    }
+    eventNodes.clear();
+    if(!surface.hidden) for(const node of surface.querySelectorAll('[data-event]')) {
+      const id=node.dataset.event;
+      if(!eventNodes.has(id)) eventNodes.set(id,[]);
+      eventNodes.get(id).push(node);
     }
     tabWorkspace?.display(view);
     surface.style.setProperty('--score-zoom',field('zoom').value/100);
@@ -542,7 +570,7 @@ export function mount(root,{startInTab=false}={}) {
     const value = field('library').value;
     field('library').replaceChildren(option('','Choose a score'),...records.map(record=>option(record.id,record.score.metadata.title || 'Untitled score')));
     field('library').value = records.some(item=>item.id===project.id) ? project.id : value;
-    if(startInTab) button('reset-example').hidden=!savedTabExample();
+    button('reset-example').hidden=!savedTabExample();
   }
   async function save(copy,includeDraft=false) {
     if (busy) return;
@@ -582,14 +610,13 @@ export function mount(root,{startInTab=false}={}) {
       const occurrence=running&&timeline.occurrences.findLast(item=>item.at<=at);
       tabWorkspace.mark(occurrence?.id??null);
     }
-    const ids=new Set(timeline.cursors.filter(item=>item.at<=at && item.end>at).map(item=>item.id));
-    for(const item of activePlayback) if(!ids.has(item.dataset.event)) {
-      item.classList.remove('sounding');
-      activePlayback.delete(item);
-    }
-    for(const item of surface.querySelectorAll('[data-event]')) if(running && ids.has(item.dataset.event)) {
-      item.classList.add('sounding');
-      activePlayback.add(item);
+    highlight(running?timeline.cursors.filter(item=>item.at<=at&&item.end>at).map(item=>item.id):[]);
+  }
+  function highlight(ids) {
+    for(const node of activePlayback) node.classList.remove('sounding');
+    activePlayback.clear();
+    for(const id of ids) for(const node of eventNodes.get(id)??[]) {
+      node.classList.add('sounding');activePlayback.add(node);
     }
   }
   function shiftPitch(semitones) {
@@ -678,6 +705,13 @@ export function mount(root,{startInTab=false}={}) {
       add(written);
       return;
     }
+    const entry=event(),existing=entry.pitches.find(h=>h.string===activeString);
+    let fretChange;
+    if(existing&&score.sourceExtensions?.format==='guitar-pro'&&!existing.tie&&
+      !score.measures.some(m=>m.events.some(e=>e.pitches.some(p=>p.tie===existing.id)))) {
+      const path=engraving.sourceBeat(entry,part(),score.measures.indexOf(current()),voiceEntries().indexOf(entry));
+      if(path) fretChange={path,string:stringsOf(part()).length-activeString+1,fret:+input.value};
+    }
     change(()=>{
       const currentEvent=event();
       const head=currentEvent.pitches.find(head=>head.string===activeString);
@@ -688,7 +722,7 @@ export function mount(root,{startInTab=false}={}) {
       }
       selection.pitch=currentEvent.pitches.find(head=>head.string===activeString).id;
       delete selection.anchor;
-    });
+    },{fretChange});
   }
   const actions = {
     'tab-set':setTabFret,
@@ -756,7 +790,7 @@ export function mount(root,{startInTab=false}={}) {
     }),
     new:()=>replace(blankScore()),
     demo:async()=>{
-      const id=startInTab&&savedTabExample();
+      const id=savedTabExample();
       const record=id?await getScoreProject(id):null;
       if(abort.signal.aborted) return;
       if(record) {
@@ -773,7 +807,7 @@ export function mount(root,{startInTab=false}={}) {
     'reset-example':()=>{
       localStorage.removeItem(tabExampleKey);
       button('reset-example').hidden=true;
-      status('Built-in guitar example restored.');
+      status(startInTab?'Built-in guitar example restored.':'Built-in score example restored.');
     },
     undo:()=>history(past,future),
     redo:()=>history(future,past),
@@ -867,13 +901,41 @@ export function mount(root,{startInTab=false}={}) {
     }),
     save:()=>save(false,true),
     duplicate:()=>save(true,true),
+    svg:async()=>downloadBlob(await engraving.image('svg'),'.svg'),
+    png:async()=>downloadBlob(await engraving.image('png'),'.png'),
+    wave:async()=>{
+      status('Rendering score audio…');
+      const blob=await engraving.wave(+field('master').value);
+      downloadBlob(blob,'.wav');status('WAV rendered.');
+    },
+    studio:async()=>{
+      if(dirty||lilyDraft()) await save(false,true);
+      if(dirty||lilyDraft()) return;
+      const title=score.metadata.title||'Score';
+      status('Rendering a practice track for Studio…');
+      const blob=await engraving.wave(+field('master').value);
+      const [{audioSession},{project:makeProject},{unlock}]=await Promise.all([
+        import('../midi/audio-regions.js'),import('../midi/model.js'),import('../../core/audio.js')]);
+      const studio=makeProject();
+      studio.title=title+' · Session';
+      studio.tempos[0].microseconds=Math.round(6e7/score.bpm);
+      studio.audioRegions=[await audioSession().add(await unlock(),blob,title,0)];
+      if(abort.signal.aborted) return;
+      const saved=await saveProject(identity(),0,studio);
+      if(!abort.signal.aborted) location.hash='studio?project='+encodeURIComponent(saved.id);
+    },
     'lily-open':()=>{
       lilyEditor.open=true;
       if(lilyStale&&!lilyDraft()) loadLilySource();
       lilyField.focus();
     },
     'lily-apply':()=>applyLily(),
-    'lily-play':()=>{if(applyLily()) return actions.play();},
+    'lily-play':()=>{
+      const changed=lilyDraft();
+      if(!applyLily()) return;
+      if(!engravingFailed&&(changed||!engraving.ready)) {queuedPlay=true;return;}
+      return actions.play();
+    },
     'lily-refresh':()=>{
       if(!lilyDraft()||window.confirm('Discard this LilyPond draft and reload from the score?')) loadLilySource();
     },
@@ -922,7 +984,7 @@ export function mount(root,{startInTab=false}={}) {
     },
     stop:()=>stop(),
     play:async()=>{
-      if(engraved&&!['data','roll'].includes(field('view').value)) {
+      if(!engravingFailed) {
         if(engraving.playing) {engraving.pause();return;}
         const end=Number(field('seek').max);
         engraving.play({at:position>=end?0:position,volume:+field('master').value,
@@ -1190,7 +1252,7 @@ export function mount(root,{startInTab=false}={}) {
   window.addEventListener('beforeunload',beforeUnload,{signal:abort.signal});
   refresh();
   const openingProject=project.id;
-  const pinned=startInTab&&savedTabExample();
+  const pinned=savedTabExample();
   if(pinned) getScoreProject(pinned).then(record=>{
     if(record&&!abort.signal.aborted&&!dirty&&project.id===openingProject&&!engraving.playing) showRecord(record);
   }).catch(tellError);

@@ -56,14 +56,20 @@ export function lilyPondSource(score) {
     const voices=new Set(score.measures.flatMap(measure=>measure.events.filter(event=>event.partId===part.id).map(event=>event.voice)));
     if(!voices.size) voices.add(1);
     const streams=[...voices].sort((a,b)=>a-b).map(voice=>{
-      let previous, pendingRepeat=false;
+      let previous, pendingRepeat=false, alternative=false;
       const lines=[];
       for(const [index,measure] of score.measures.entries()) {
         const output=[];
-        if(measure.repeatStart&&score.measures.slice(index).some(item=>item.repeatEnd&&!item.ending)) {
-          output.push('\\repeat volta '+score.measures.slice(index).find(item=>item.repeatEnd&&!item.ending).repeatEnd+' {');
+        if(measure.repeatStart) {
+          const last=score.measures.slice(index).find(item=>item.repeatEnd);
+          if(!last) throw new Error('The volta repeat needs an ending bar.');
+          output.push('\\repeat volta '+last.repeatEnd+' {');
           pendingRepeat=true;
         }
+        if(measure.ending===1&&previous?.ending!==1&&pendingRepeat) {
+          output.push('} \\alternative { {');alternative=true;
+        }
+        if(measure.ending===2&&previous?.ending!==2&&alternative) output.push('} {');
         if(!previous||measure.beats!==previous.beats||measure.unit!==previous.unit) output.push('\\time '+measure.beats+'/'+measure.unit);
         const bpm=measure.tempo??(!previous?score.bpm:null);
         if(bpm) output.push('\\tempo 4 = '+bpm);
@@ -89,14 +95,17 @@ export function lilyPondSource(score) {
         if(tail) output.push(tail);
         if(measure.barline==='double'||measure.barline==='final') output.push('\\bar '+quote(measure.barline==='double'?'||':'|.'));
         output.push('|');
-        if(measure.repeatEnd&&pendingRepeat) {output.push('}');pendingRepeat=false;}
+        if(alternative&&measure.ending===2&&score.measures[index+1]?.ending!==2) {output.push('} }');alternative=false;pendingRepeat=false;}
+        if(measure.repeatEnd&&pendingRepeat&&!alternative) {output.push('}');pendingRepeat=false;}
         lines.push('        '+output.join(' '));
         previous=measure;
       }
       return '{\n'+lines.join('\n')+'\n      }';
     });
+    const lyrics=score.measures.flatMap(m=>m.events.filter(e=>e.partId===part.id&&e.voice===Math.min(...voices)&&e.pitches.length&&!e.grace));
+    const stanza=lyrics.some(e=>e.lyric)?' \\addlyrics { '+lyrics.map(e=>e.lyric?quote(e.lyric):'_').join(' ')+' }':'';
     return '    \\new Staff \\with { instrumentName = '+quote(part.name)+' } '+
-      (streams.length===1?streams[0]:'<<\n      '+streams.map(stream=>'\\new Voice '+stream).join('\n      ')+'\n    >>');
+      (streams.length===1?streams[0]:'<<\n      '+streams.map(stream=>'\\new Voice '+stream).join('\n      ')+'\n    >>')+stanza;
   });
   return '\\version "2.24.0"\n\\language "nederlands"\n\\header {\n  '+header.join('\n  ')+
     '\n}\n\\score {\n  <<\n'+staves.join('\n')+'\n  >>\n  \\layout { }\n  \\midi { }\n}\n';

@@ -1,7 +1,12 @@
+import {loadInstruments,instrumentVoice} from './instruments.js';
+import {effects} from './effects.js';
+import {encodeWave} from '../../core/wave.js';
+import {audioSession} from './audio-regions.js';
+import {drawArrangement} from './arrangement.js';
 import {unlock} from '../../core/audio.js';
 import {Transport} from '../notation/playback.js';
 import {listProjects,saveProject} from '../notation/storage.js';
-import {PPQ,MAX_TICK,uid,project,example,track,clip,note,validate,clock,ticksLength,transform,spreadChord,stackChord,pitchName} from './model.js';
+import {PPQ,MAX_TICK,uid,project,studioDemo,track,clip,note,validate,clock,ticksLength,transform,spreadChord,stackChord,pitchName} from './model.js';
 import {readSequence,writeSequence} from '../../formats/midi-sequence.js';
 import {compileSequence,midiBytes,MIDITransport} from './playback.js';
 import {bindRoll} from './roll.js';
@@ -29,11 +34,16 @@ export function mount(root) {
   const list=name=>studio.querySelector('[data-list="'+name+'"]');
   const status=text=>{studio.querySelector('.midi-status').textContent=text;};
   const synth=new Transport(), hardware=new MIDITransport();
+  const audio=audioSession();
+  let regionID, capture, pendingMic=false, playRequest=0;
+  const region=()=>song.audioRegions?.find(r=>r.id===regionID);
   let transport=synth;
-  let song=example(), saved=null, records=[], dirty=false, saving=false;
+  let song=studioDemo(), saved=null, records=[], dirty=false, saving=false;
   let partID=song.tracks[0].id, clipID=song.tracks[0].clips[0].id;
   let cursor=0, offset=0, followPlay=false, clipboard=[];
   let access, input, output, recordMode, time, starting=false;
+  const video=studio.querySelector('.studio-video');
+  let videoURL;
   const held=new Map(), keys=new Set(), auditions=new Set();
   let undo=[], redo=[], selected=new Set();
   const part=()=>song.tracks.find(p=>p.id===partID)??song.tracks[0];
@@ -107,7 +117,17 @@ export function mount(root) {
     const tempo=song.tempos.findLast(event=>event.tick<=cursor)??song.tempos[0];
     display('position',(bars+1+Math.floor(beat/meter.beats))+' · '+(1+Math.floor(beat%meter.beats)));
     display('timing',(6e7/tempo.microseconds).toFixed(1).replace(/\.0$/,'')+' BPM · '+meter.beats+'/'+meter.unit);
+    if(videoURL&&video.readyState>=1) {
+      const at=clock(song.tempos).secondsAt(cursor)+Number(value('videoOffset'));
+      const target=Math.max(0,Math.min(video.duration,at));
+      if(Math.abs(video.currentTime-target)>(followPlay?.15:.02)) video.currentTime=target;
+      if(followPlay&&at>=0&&at<video.duration&&video.paused) video.play().catch(()=>{});
+      else if(!followPlay||at<0||at>=video.duration) video.pause();
+    }
     grid.renderCursor();
+    const scrub=studio.querySelector('.studio-timeline input');
+    if(scrub) scrub.value=cursor;
+    studio.querySelector('.studio-timeline').style.setProperty('--playhead',100*Math.min(1,cursor/Math.max(PPQ*8,ticksLength(song)))+'%');
   }
 
   function draw() {
@@ -116,6 +136,7 @@ export function mount(root) {
     field('trackName').value=p.name;
     field('channel').value=p.channel+1;
     field('program').value=p.program+1;
+    field('instrument').value=p.channel===9?'kit':p.program;
     field('pan').value=Math.round(p.pan*100);
     field('gain').value=Math.round(p.gain*100);
     field('mute').checked=p.mute;
@@ -150,6 +171,24 @@ export function mount(root) {
       automation.add(new Option(formatBeat(event.tick)+' · '+name,index));
     }
     if(p.controls[Number(active)]) automation.value=active;
+    drawArrangement(studio.querySelector('.studio-timeline'),song,regionID??clipID,(track,entry)=>{
+      if(recordMode||capture) return;
+      if(track) {regionID=null;partID=track.id;chooseClip(entry);}
+      else {regionID=entry.id;seek(entry.start);draw();}
+    },seek,(entry,tick)=>{
+      if(capture||recordMode) return;
+      remember();entry.start=clamp(Math.round(tick/step())*step(),0,MAX_TICK-(entry.length??1));draw();
+    });
+    const r=region();
+    studio.querySelector('.studio-audio-edit').hidden=!r;
+    if(r) {
+      for(const [name,v] of Object.entries({audioName:r.name,audioStart:formatBeat(r.start),trimIn:r.trimIn,trimOut:r.trimOut,
+        audioGain:Math.round(r.gain*100),audioPan:Math.round(r.pan*100),fadeIn:r.fadeIn,fadeOut:r.fadeOut})) field(name).value=v;
+      const chain=field('effectIndex'),selectedIndex=chain.selectedIndex;
+      chain.replaceChildren(...(r.effects??[]).map((key,i)=>new Option((i+1)+' · '+effects[key],i)));
+      chain.selectedIndex=Math.max(0,Math.min(selectedIndex,chain.options.length-1));
+      field('audioMute').checked=r.mute;field('audioSolo').checked=r.solo;
+    }
     grid.render();
     position();
   }
@@ -186,18 +225,12 @@ export function mount(root) {
     try {
       const context=await unlock();
       if(signal.aborted) return;
-      const wave=context.createOscillator(), gain=context.createGain();
-      const now=context.currentTime;
-      wave.type='triangle';
-      wave.frequency.value=440*2**((pitch-69)/12);
-      gain.gain.setValueAtTime(0,now);
-      gain.gain.linearRampToValueAtTime(.085*velocity/127,now+.012);
-      gain.gain.exponentialRampToValueAtTime(.0001,now+.24);
-      wave.connect(gain).connect(context.destination);
-      auditions.add(wave);
-      wave.onended=()=>{wave.disconnect();gain.disconnect();auditions.delete(wave);};
-      wave.start(now);
-      wave.stop(now+.25);
+      const bank=await loadInstruments();if(signal.aborted)return;
+      const p=part(),now=context.currentTime;
+      for(const source of instrumentVoice(context,bank,{midi:pitch,velocity,gain:p.gain*velocity/127,pan:p.pan,
+        program:p.program,drum:p.channel===9?pitch:undefined},context.destination,now,now+.3)) {
+        auditions.add(source);source.addEventListener('ended',()=>auditions.delete(source),{once:true});
+      }
     } catch(error) {status(error.message);}
   }
 
@@ -225,6 +258,7 @@ export function mount(root) {
   }
 
   function stop(at=cursor) {
+    playRequest++;
     followPlay=false;
     starting=false;
     endRecord(recordMode==='live'&&transport.running?recordTick():cursor);
@@ -249,11 +283,17 @@ export function mount(root) {
     time=clock(song.tempos);
     if(loop&&time.secondsAt(end)-time.secondsAt(first)<.025) {status('Choose a loop of at least 25 milliseconds.');return;}
     cursor=first;
+    const request=++playRequest;
     starting=true;
     followPlay=true;
     button('play').textContent='❚❚ Pause';
     try {
       const timeline=compileSequence(song,first,end,Boolean(output));
+      if(song.audioRegions?.length) {
+        timeline.audio=await audio.events(await unlock(),song);
+        if(request!==playRequest||signal.aborted) return;
+        if(output&&timeline.audio.length) throw new Error('Choose Built-in instrument to mix audio and instrument tracks together.');
+      }
       transport=output?hardware:synth;
       const update=(seconds,running,error)=>{
         if(!followPlay) return;
@@ -346,7 +386,8 @@ export function mount(root) {
   function replace(next,record=null) {
     validate(next);
     stop(0);
-    song=next;
+    actions.removeVideo();
+    song=next;regionID=null;audio.prune(song.audioRegions??[]);
     saved=record;
     dirty=false;
     undo=[];
@@ -357,7 +398,7 @@ export function mount(root) {
   }
 
   function allowReplace() {
-    return !saving&&(!dirty||window.confirm('Open another sequence and discard unsaved edits?'));
+    return !capture&&!pendingMic&&!saving&&(!dirty||window.confirm('Open another sequence and discard unsaved edits?'));
   }
 
   function download(contents,type,extension) {
@@ -408,7 +449,134 @@ export function mount(root) {
     control.value=number('controlValue');
   }
 
+  async function addAudio(blob,name,start,original=song,lead=0) {
+    const r=await audio.add(await unlock(),blob,name,start);
+    if(signal.aborted||original!==song) return;
+    r.trimIn=Math.min(lead,Math.max(0,r.duration-.001));
+    remember();(song.audioRegions??=[]).push(r);regionID=r.id;draw();
+    status(name+' added to the arrangement.');
+  }
+
+  async function recordAudio() {
+    if(capture) {if(capture.state==='recording') capture.stop();stop(cursor);return;}
+    if(pendingMic) return;
+    if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder) throw new Error('Microphone recording is unavailable in this browser.');
+    pendingMic=true;
+    const original=song;
+    let stream;
+    try {
+      stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+      if(signal.aborted||song!==original) {stream.getTracks().forEach(track=>track.stop());return;}
+      const ctx=await unlock();
+      if(signal.aborted) {stream.getTracks().forEach(t=>t.stop());return;}
+      const recorder=new MediaRecorder(stream);
+      let lead=0;
+      const chunks=[],start=cursor;
+      recorder.ondataavailable=e=>{if(e.data.size) chunks.push(e.data);};
+      recorder.onstop=async()=>{
+        stream.getTracks().forEach(track=>track.stop());capture=null;
+        if(signal.aborted) return;
+        button('mic').textContent='Record audio';
+        try {await addAudio(new Blob(chunks,{type:recorder.mimeType}),'Take '+((song.audioRegions?.length??0)+1),start,original,lead);}
+        catch(error) {status(error.message);}
+      };
+      if(followPlay) stop(cursor);
+      const began=ctx.currentTime;
+      recorder.start();capture=recorder;button('mic').textContent='Finish take';
+      if(!output&&start<ticksLength(song)&&!field('loop').checked) {
+        await play(start);
+        if(synth.running) lead=Math.max(0,synth.scheduledStart-began);
+      }
+      status('Recording from the microphone. Choose Finish take to add the recording.');
+    } catch(error) {stream?.getTracks().forEach(t=>t.stop());throw error;}
+    finally {pendingMic=false;}
+  }
+  function moveFX(delta) {
+    const r=region(),index=field('effectIndex').selectedIndex;
+    if(index<0||!r?.effects||index+delta<0||index+delta>=r.effects.length) return;
+    remember();
+    const [key]=r.effects.splice(index,1);
+    if(delta) r.effects.splice(index+delta,0,key);
+    draw();field('effectIndex').selectedIndex=Math.min(index+delta,r.effects.length-1);
+  }
+  async function analyzeRegion(transcribe) {
+    const original=song,r=region();
+    if(!r) return;
+    status('Analyzing the selected region…');
+    const result=await audio.analyze(await unlock(),r,signal);
+    if(signal.aborted||song!==original||!song.audioRegions?.includes(r)) return;
+    if(transcribe) {
+      if(!result.segments.length) throw new Error('No stable melody was detected. Try an isolated voice or instrument.');
+      if(song.tracks.length>=128) throw new Error('This project already has 128 instrument tracks.');
+      const map=clock(song.tempos),offset=map.secondsAt(r.start),p=track(r.name+' · Melody',song.tracks.length%16);
+      const c=clip('Transcription',r.start,Math.max(1,Math.ceil(map.tickAt(offset+r.trimOut-r.trimIn))-r.start));
+      for(const seg of result.segments) {
+        const start=Math.round(map.tickAt(offset+seg.at))-r.start,end=Math.round(map.tickAt(offset+seg.end))-r.start;
+        if(end>start&&start<c.length)c.notes.push(note(seg.pitch,start,Math.min(c.length,end)-start));
+      }
+      remember();p.clips.push(c);song.tracks.push(p);regionID=null;partID=p.id;chooseClip(c);
+      status(c.notes.length+' estimated notes added to an editable melody track.');
+    } else {
+      const key=result.key?pitchName(60+result.key.root).replace(/\d+$/,'')+' '+result.key.mode:'uncertain';
+      status('Estimated tempo '+(result.bpm?result.bpm+' BPM':'uncertain')+' · melody-based key '+key+'.');
+    }
+  }
   const actions={
+    analyze:()=>analyzeRegion(false),transcribe:()=>analyzeRegion(true),
+    removeVideo:()=>{video.pause();video.removeAttribute('src');video.load();if(videoURL) URL.revokeObjectURL(videoURL);videoURL=null;video.hidden=true;},
+    generate:()=>{const panel=studio.querySelector('.studio-generator');panel.hidden=!panel.hidden;},
+    insertPhrase:()=>{
+      if(song.tracks.length>=128) throw new Error('This project already has 128 instrument tracks.');
+      const kind=value('pattern'),key=Number(value('patternKey')),drums=kind==='Drum pattern';
+      const meter=song.meters.findLast(m=>m.tick<=cursor),beat=PPQ*4/meter.unit;
+      const bar=Math.round(beat*meter.beats),p=track(kind,drums?9:[0,1,2,3,4,5,6,7,8,10,11,12,13,14,15][song.tracks.length%15]);
+      if(cursor+bar*4>MAX_TICK) throw new Error('The phrase would exceed the end of the timeline.');
+      const c=clip(kind,cursor,bar*4);
+      p.program=kind==='Bass line'?33:kind==='Melody'?73:0;
+      for(let m=0;m<4;m++){
+        const base=key+[0,5,9,7][m];
+        for(let b=0;b<meter.beats;b++){
+          const t=m*bar+Math.round(b*beat);
+          if(drums) {
+            c.notes.push(note(42,t,Math.min(60,bar*4-t),64),note(b%2?38:36,t,Math.min(120,bar*4-t),92));
+          } else if(kind==='Chord progression') {
+            if(!b) for(const n of [0,m===2?3:4,7]) c.notes.push(note(48+base+n,t,bar-1,82));
+          } else {
+            const n=kind==='Bass line'?36+base+(b%2?7:0):60+base+[0,m===2?3:4,7,12][Math.floor(Math.random()*4)];
+            c.notes.push(note(n,t,Math.max(1,Math.floor(beat*.8)),b?76:90));
+          }
+        }
+      }
+      remember();p.clips.push(c);song.tracks.push(p);partID=p.id;regionID=null;chooseClip(c);
+    },
+    audioImport:()=>field('audioFile').click(),
+    mic:recordAudio,
+    mixdown:async()=>{
+      const end=ticksLength(song),time=clock(song.tempos),timeline=compileSequence(song,0,end,false);
+      timeline.audio=await audio.events(await unlock(),song);
+      const buffer=await new Transport().render(timeline,time.secondsAt(end));
+      if(!signal.aborted) download(encodeWave(buffer),'audio/wav','.wav');
+    },
+    appendFX:()=>{const r=region();if(r&&(r.effects?.length??0)<16){remember();(r.effects??=[]).push(value('effectKind'));draw();}},
+    deleteFX:()=>moveFX(0),raiseFX:()=>moveFX(-1),lowerFX:()=>moveFX(1),
+    removeAudio:()=>{if(region()){remember();song.audioRegions=song.audioRegions.filter(r=>r.id!==regionID);regionID=null;draw();}},
+    normalize:async()=>{
+      const r=region();if(!r) return;
+      const [event]=await audio.events(await unlock(),{...song,tracks:[],audioRegions:[{...r,mute:false,solo:false}]});
+      if(signal.aborted||region()!==r) return;
+      let peak=0;
+      for(let i=0;i<event.buffer.numberOfChannels;i++) {
+        const data=event.buffer.getChannelData(i);
+        for(let j=Math.floor(r.trimIn*event.buffer.sampleRate);j<Math.min(data.length,Math.ceil(r.trimOut*event.buffer.sampleRate));j++) peak=Math.max(peak,Math.abs(data[j]));
+      }
+      if(peak){remember();r.gain=Math.min(2,.98/peak);draw();}
+    },
+    splitAudio:()=>{
+      const r=region();if(!r) return;
+      const time=clock(song.tempos),point=r.trimIn+time.secondsAt(cursor)-time.secondsAt(r.start);
+      if(point<=r.trimIn||point>=r.trimOut) throw new Error('Place the playhead inside the audio region.');
+      remember();song.audioRegions.push({...r,id:uid(),start:cursor,trimIn:point,fadeIn:0});r.trimOut=point;r.fadeOut=0;draw();
+    },
     play:()=>followPlay?stop(cursor):play(cursor>=ticksLength(song)?0:cursor),
     stop:()=>seek(0),
     record:()=>{
@@ -422,7 +590,7 @@ export function mount(root) {
       if(recordMode==='live') {remember();return play(cursor,true);}
       status('Choose notes with the piano keys, computer keyboard, or connected MIDI input.');
     },
-    demo:()=>{if(allowReplace()) replace(example());},
+    demo:()=>{if(allowReplace()) replace(studioDemo());},
     new:()=>{if(allowReplace()) replace(project());},
     track:()=>{
       if(song.tracks.length>=128) return;
@@ -598,6 +766,34 @@ export function mount(root) {
 
   listen(studio,'change',async event=>{
     const name=event.target.name;
+    if(name==='instrument') {
+      if(recordMode||!field(name).selectedOptions.length) return;
+      remember();
+      if(value(name)==='kit') part().channel=9;
+      else {part().program=Number(value(name));if(part().channel===9) part().channel=0;}
+      draw();return;
+    }
+    if(name==='videoFile') {
+      actions.removeVideo();const file=event.target.files[0];event.target.value='';
+      if(file){videoURL=URL.createObjectURL(file);video.src=videoURL;video.hidden=false;video.onloadedmetadata=position;}
+      return;
+    }
+    if(name==='videoOffset'){position();return;}
+    if(name==='audioFile') {
+      const file=event.target.files[0];event.target.value='';
+      if(file) try {await addAudio(file,file.name,cursor);} catch(error){status(error.message);}
+      return;
+    }
+    if(name==='effectKind'||name==='effectIndex') return;
+    if(event.target.closest('.studio-audio-edit')&&region()) {
+      const r=region(),patch={...r};
+      const mapping={audioName:'name',audioStart:'start',audioGain:'gain',audioPan:'pan',audioMute:'mute',audioSolo:'solo'};
+      patch[mapping[name]??name]=name==='audioName'?value(name):name==='audioStart'?beatsToTicks(number(name)):
+        ['audioGain','audioPan'].includes(name)?number(name)/100:['audioMute','audioSolo'].includes(name)?field(name).checked:number(name);
+      if(patch.trimIn>=patch.trimOut||patch.trimOut>r.duration) status('Set the trim bounds within the source duration.');
+      else {remember();Object.assign(r,patch);}
+      draw();return;
+    }
     if(name==='controlType') {automationFields();return;}
     if(name==='automation') {
       if(value(name)==='') return;
@@ -682,11 +878,22 @@ export function mount(root) {
 
   field('loopEnd').value=formatBeat(ticksLength(song));
   automationFields();
+  loadInstruments().then(bank=>{
+    if(signal.aborted) return;
+    field('instrument').replaceChildren(...bank.presets.map(p=>new Option(p.name,p.program)),new Option('Drum kit','kit'));
+    field('instrument').value=part().channel===9?'kit':part().program;
+  }).catch(e=>{if(!signal.aborted)status(e.message);});
   draw();
-  library().catch(error=>status(error.message));
+  const projectID=new URLSearchParams(location.hash.split('?')[1]).get('project');
+  library().then(()=>{
+    const requested=records.find(record=>record.id===projectID);
+    if(requested&&!signal.aborted&&!dirty) replace(requested.score,requested);
+  }).catch(error=>status(error.message));
   return ()=>{
     stop(cursor);
+    actions.removeVideo();
     abort.abort();
+    if(capture?.state==='recording') capture.stop();
     if(access) access.onstatechange=null;
     if(input) {
       input.onmidimessage=null;

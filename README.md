@@ -1,6 +1,6 @@
 # Motifetti
 
-**A little something for every musician.** Motifetti is a local-first browser music toolkit. Open the dashboard to practice, write sheet music and guitar tabs, or compose in MIDI Studio.
+**A little something for every musician.** Motifetti is a local-first browser music toolkit. Open the dashboard to practice, write sheet music and guitar tabs, or compose in Motifetti Studio.
 
 ### Why Motifetti?
 
@@ -23,17 +23,25 @@ Open **Sheet Music → Edit LilyPond** to write source, or choose **Import score
 
 Visual edits regenerate LilyPond from the supported score data. Motifetti keeps the exact applied text, including comments and user-defined music variables, until the visual score changes. Unsupported commands show a diagnostic, and the editor keeps the last valid score. See the [compatibility matrix](docs/FORMAT_COMPATIBILITY.md) for the supported subset and [LilyPond’s note entry reference](https://lilypond.org/doc/v2.24/Documentation/notation/writing-pitches) for syntax.
 
-## MIDI Studio
+## Motifetti Studio
 
-Open **MIDI Studio** and play the demo or start a new sequence. Add tracks and clips, then draw notes on the piano roll. Drag a note to move it, drag its right edge to resize it, or edit pitch, position, length and velocity in the inspector. Shift-click to select multiple notes. Choose a snap value, set loop boundaries, add tempo and meter changes, or process the selected notes with quantization, transposition, velocity scaling, humanization, an arpeggio or chord generation.
+Open **Motifetti Studio** to arrange audio and MIDI on one timeline. Start with the eight-bar *Night train* session or create a project. Drag a region to move it, or select it to edit its start beat. **Record audio** captures a microphone take alongside a non-looping arrangement. **Finish take** adds its waveform to the timeline. Audio regions support trimming, splitting, fades, normalization, mute, solo, volume, pan and ordered effects. **Export WAV** renders a stereo mix. Local project saves include audio sources.
+
+In **Sheet Music** or **Guitar Tabs**, choose **File & library → Open in Studio** to start a project with the rendered score as a backing track. Both workspaces offer SVG, PNG and stereo WAV exports. **Edit notation** keeps the same SoundFont player as the engraved reader.
+
+**Add phrase** creates an editable chord progression, bass line, melody or drum pattern. **Melody to MIDI** estimates notes from a single instrument or voice. The original audio remains in the project. **Video reference** synchronizes a local video with the playhead for the current session.
+
+Open **Practice Room** to explore chords, inversions and scales on a playable fretboard, change tuning or capo, and practice interval recognition, chord quality and rhythm imitation. Exercise results stay on this device.
+
+Add tracks and clips, then draw notes on the piano roll. Drag a note to move it, drag its right edge to resize it, or edit pitch, position, length and velocity in the inspector. Shift-click to select multiple notes. Choose a snap value, set loop boundaries, add tempo and meter changes, or process the selected notes with quantization, transposition, velocity scaling, humanization, an arpeggio or chord generation.
 
 Use the on-screen piano or the keyboard row **A W S E D F T G Y H U J** on any supported browser. To use an external keyboard or instrument, open **MIDI devices & recording**, connect devices and choose an input or output. Select real-time recording for held note lengths and controller capture, or step entry to advance one grid division per note. Input follows the active track’s channel. The MIDI automation panel edits control changes, pitch bends and program changes.
 
 Save locally or export a versioned project for backup. MIDI Formats 0 and 1 are available for exchange. Project files preserve clip boundaries and mixer settings. Mobile users can scroll the piano roll independently, and all note edits are also available through the inspector.
 
-![MIDI Studio desktop workspace](docs/screenshots/midi-studio.webp)
+![Motifetti Studio desktop workspace](docs/screenshots/midi-studio.webp)
 
-[MIDI Studio on a phone](docs/screenshots/midi-studio-phone.webp)
+[Motifetti Studio on a phone](docs/screenshots/midi-studio-phone.webp)
 
 ## Run locally
 
@@ -94,7 +102,7 @@ Serve that directory over HTTPS or localhost.
 
 ### Sheet Music
 
-Open **Sheet Music** to start a score or choose **Open example** for a pickup, dotted note, cross-bar tie and chord. Use the right-hand note-entry controls, click a staff position, or focus the score and press A–G. The score, linear, piano-roll and note-data views share selection and edits through the inspector. Use **Save** or **Download** to keep a portable native project file. Print uses the score view. Shift-click within a measure and voice to select a range for cut, copy, transpose or moving. Use **Layout and measure markings** for key changes, rehearsal marks, barlines, system and page breaks, margins, and paper size. **Part and mixer** provides group levels, echo and low-pass routes, transposition, tuning and capo. The renderer draws the score in SVG and uses its bundled Bravura font for music symbols.
+Open **Sheet Music** to read and play the example. Choose **New** for a blank score or **Edit notation** to change the current piece. Use the right-hand note-entry controls, click a staff position, or focus the score and press A–G. The score, linear, piano-roll and note-data views share selection and edits through the inspector. Use **Save** or **Download** to keep a portable native project file. Print uses the score view. Shift-click within a measure and voice to select a range for cut, copy, transpose or moving. Use **Layout and measure markings** for key changes, rehearsal marks, barlines, system and page breaks, margins, and paper size. **Part and mixer** provides group levels, echo and low-pass routes, transposition, tuning and capo. The renderer draws the score in SVG and uses its bundled Bravura font for music symbols.
 
 ### Score interchange
 
@@ -102,7 +110,7 @@ Import and export MusicXML, compressed MusicXML and MIDI types 0 and 1 from the 
 
 ### Guitar Tabs
 
-Open **Guitar Tabs** and select a string in the tab. Enter a fret and choose **Set fret** to update that event or add a chord tone. Choose **Add next note** to insert another event with the selected rhythm. Use **Assign fingerings** to give existing staff notes a playable string assignment.
+Open **Guitar Tabs**, choose **Edit notation**, and select a string in the tab. Enter a fret and choose **Set fret** to update that event or add a chord tone. Choose **Add next note** to insert another event with the selected rhythm. Use **Assign fingerings** to give existing staff notes a playable string assignment.
 
 Add standard, drop D or DADGAD guitar, 7- and 8-string guitar, or 4-, 5- and 6-string bass. Custom open pitches and capo are under **Part and mixer**. Retuning in the tab view keeps fret positions and updates pitches. Changing tuning in staff view keeps written pitches if all fingerings remain playable.
 

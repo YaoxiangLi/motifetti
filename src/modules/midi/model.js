@@ -1,3 +1,4 @@
+import {effects} from './effects.js';
 export const PPQ = 480;
 export const MAX_TICK = 0x0fffffff;
 export const uid = () => crypto.randomUUID();
@@ -31,7 +32,7 @@ export function validate(song) {
     ids.add(item.id);
   };
   const validTick=n=>integer(n,0,MAX_TICK);
-  require(song?.format==='motifetti-midi'&&song.version===1&&typeof song.title==='string','Choose a MIDI Studio project.');
+  require(song?.format==='motifetti-midi'&&song.version===1&&typeof song.title==='string','Choose a Motifetti Studio project.');
   require(Array.isArray(song.tracks)&&song.tracks.length&&song.tracks.length<=128,'Use 1–128 MIDI tracks.');
   require(song.tempos?.[0]?.tick===0 && song.meters?.[0]?.tick===0,'Tempo and meter must begin at tick zero.');
   for(const [map,valid] of [[song.tempos,item=>integer(item.microseconds,1,0xffffff)],
@@ -42,6 +43,7 @@ export function validate(song) {
       previous=item.tick;
     }
   }
+  validateRegions(song.audioRegions??[]);
   for(const part of song.tracks) {
     unique(part);
     require(typeof part.name==='string'&&integer(part.channel,0,15)&&integer(part.program,0,127)&&
@@ -88,6 +90,8 @@ export function ticksLength(song) {
     for(const item of part.clips) end=Math.max(end,item.start+item.length);
     for(const event of part.controls) end=Math.max(end,event.tick+1);
   }
+  const time=clock(song.tempos);
+  for(const region of song.audioRegions??[]) end=Math.max(end,Math.ceil(time.tickAt(time.secondsAt(region.start)+region.trimOut-region.trimIn)));
   return end;
 }
 
@@ -113,3 +117,50 @@ export function stackChord(source,intervals) {
 }
 
 export const pitchName=n=>['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'][n%12]+(Math.floor(n/12)-1);
+
+function validateRegions(regions) {
+  if(!Array.isArray(regions)) throw new Error('Invalid audio tracks.');
+  const ids=new Set();
+  for(const r of regions) {
+    if(!r||typeof r.id!=='string'||ids.has(r.id)||typeof r.name!=='string'||
+      !Number.isInteger(r.start)||r.start<0||r.start>=MAX_TICK||
+      ![r.duration,r.trimIn,r.trimOut,r.gain,r.pan,r.fadeIn,r.fadeOut].every(Number.isFinite)||
+      r.duration<=0||r.trimIn<0||r.trimOut>r.duration||r.trimOut<=r.trimIn||
+      r.gain<0||r.gain>2||Math.abs(r.pan)>1||r.fadeIn<0||r.fadeOut<0||
+      typeof r.source!=='string'||!/^data:audio\/[\w.+-]+;base64,[A-Za-z0-9+/=]+$/.test(r.source))
+      throw new Error('Invalid audio region, source or mix settings.');
+    if(r.effects&&(!Array.isArray(r.effects)||r.effects.length>16||r.effects.some(k=>!Object.hasOwn(effects,k)))) throw new Error('Unsupported audio effect chain.');
+    ids.add(r.id);
+  }
+}
+
+export function studioDemo() {
+  const s=project();
+  s.title='Night train';s.tempos[0].microseconds=600000;
+  const keys=s.tracks[0],bass=track('Electric bass',1),kit=track('Drum kit',9),lead=track('Vibraphone',2);
+  keys.name='Electric piano';keys.program=4;keys.clips=[];
+  bass.program=33;lead.program=11;lead.pan=.15;kit.gain=.68;
+  for(let bar=0;bar<8;bar++) {
+    const start=bar*PPQ*4,root=[48,53,45,43][bar%4],third=bar%4===2?3:4;
+    const chord=clip(['Cmaj7','Fmaj7','Am7','G7'][bar%4],start);
+    for(const t of [0,720,1440]) for(const interval of [0,third,7,bar%4<2?11:10]) chord.notes.push(note(root+interval,t,360,t?60:78));
+    keys.clips.push(chord);
+    if(bar%2===0) {
+      const c=clip('Walking bass',start,PPQ*8);
+      for(let i=0;i<8;i++) c.notes.push(note([48,53,45,43][(bar+Math.floor(i/4))%4]-12+[0,0,7,2][i%4],i*PPQ,410,i%2?78:93));
+      bass.clips.push(c);
+    }
+    if(bar===0||bar===4) {
+      const d=clip(bar?'Ride groove':'Closed hats',start,PPQ*16);
+      for(let i=0;i<32;i++) {const t=i*240;d.notes.push(note(bar?51:42,t,90,i%2?53:69));
+        if(i%4===0||i%4===2)d.notes.push(note(i%4===0?36:38,t,120,i%4===0?100:87));}
+      kit.clips.push(d);
+    }
+    if(bar===2||bar===6) {
+      const melody=clip('Answer',start,PPQ*6);
+      [72,76,79,74,71,67].forEach((p,i)=>melody.notes.push(note(p,i*PPQ,320,i%2?76:90)));
+      lead.clips.push(melody);
+    }
+  }
+  s.tracks.push(bass,kit,lead);return validate(s);
+}

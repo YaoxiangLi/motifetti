@@ -1,7 +1,8 @@
+import {effects} from './effects.js';
 const num=(name,label,min,max,value,step=1)=>`<label>${label}<input name="${name}" type="number" min="${min}" max="${max}" step="${step}" value="${value}"></label>`;
 export const markup=`
 <section class="midi-studio">
-  <div class="midi-heading"><div><p class="eyebrow">✳ &nbsp; COMPOSITION WORKSPACE</p><h1>MIDI Studio</h1><p>Build a sequence, shape its notes, and play it back.</p></div>
+  <div class="midi-heading"><div><h1>Motifetti Studio</h1></div>
   <div class="midi-actions"><button type="button" data-act="demo">Open demo</button><button type="button" data-act="new">New project</button></div></div>
   <div class="midi-transport">
     <div class="midi-actions"><button type="button" class="midi-primary" data-act="play">▶ Play</button><button type="button" data-act="stop">■ Stop</button><button type="button" data-act="record" aria-pressed="false">● Record</button></div>
@@ -9,10 +10,31 @@ export const markup=`
     <div class="midi-loop"><label><input name="loop" type="checkbox"> Loop</label>
     ${num('loopStart','From beat',1,559241,1,.25)}${num('loopEnd','To beat',1,559241,5,.25)}</div>
   </div>
+  <section class="midi-panel studio-arrange" aria-label="Arrangement timeline">
+    <div class="midi-section"><h2>Arrangement</h2><div class="midi-actions">
+      <button data-act="generate">Add phrase</button><button data-act="audioImport">Import audio</button><input type="file" name="audioFile" accept="audio/*,.wav,.mp3,.flac,.m4a,.ogg" hidden>
+      <button data-act="mic">Record audio</button><button data-act="mixdown">Export WAV</button></div></div>
+    <div class="midi-fields studio-generator" hidden><label>Part<select name="pattern"><option>Chord progression</option><option>Bass line</option><option>Melody</option><option>Drum pattern</option></select></label>
+    <label>Key<select name="patternKey">${['C','D♭','D','E♭','E','F','F♯','G','A♭','A','B♭','B'].map((k,i)=>'<option value="'+i+'">'+k+'</option>').join('')}</select></label>
+    <button data-act="insertPhrase">Insert four bars at playhead</button></div>
+    <div class="studio-timeline"></div>
+    <fieldset class="studio-audio-edit" hidden><legend>Audio region</legend><div class="midi-fields">
+    <label>Name<input name="audioName" maxlength="120"></label>
+    ${num('audioStart','Start beat',1,559240,1,'any')}${num('trimIn','Trim start (s)',0,86400,0,'any')}${num('trimOut','Trim end (s)',0,86400,1,'any')}
+    ${num('audioGain','Volume %',0,200,85)}${num('audioPan','Pan',-100,100,0)}
+    ${num('fadeIn','Fade in (s)',0,86400,0,'any')}${num('fadeOut','Fade out (s)',0,86400,0,'any')}
+    <label><input type="checkbox" name="audioMute">Mute</label><label><input type="checkbox" name="audioSolo">Solo</label>
+    <label>Effect<select name="effectKind">${Object.entries(effects).map(([key,label])=>'<option value="'+key+'">'+label+'</option>').join('')}</select></label>
+    <button data-act="appendFX">Add effect</button>
+    <label>Signal chain<select name="effectIndex"></select></label>
+    <button data-act="raiseFX">Move earlier</button><button data-act="lowerFX">Move later</button><button data-act="deleteFX">Remove effect</button>
+    <button data-act="splitAudio">Split at playhead</button><button data-act="analyze">Estimate tempo and key</button><button data-act="transcribe">Melody to MIDI</button><button data-act="normalize">Normalize</button><button data-act="removeAudio">Remove region</button>
+    </div></fieldset>
+  </section>
   <div class="midi-body">
     <aside class="midi-panel midi-arrangement" aria-label="Track and clip arrangement">
       <label>Project title<input name="title" maxlength="100"></label>
-      <div class="midi-section"><h2>Tracks</h2><button type="button" data-act="track">+ Track</button></div><div class="midi-items" data-list="tracks"></div>
+      <label>Instrument<select name="instrument"><option>Loading instruments…</option></select></label><div class="midi-section"><h2>Tracks</h2><button type="button" data-act="track">+ Track</button></div><div class="midi-items" data-list="tracks"></div>
       <div class="midi-section"><h2>Clips</h2><button type="button" data-act="clip">+ Clip</button></div><div class="midi-items" data-list="clips"></div>
       <details><summary>Track settings</summary><div class="midi-fields">
         <label>Name<input name="trackName" maxlength="100"></label>${num('channel','MIDI channel',1,16,1)}${num('program','Program',1,128,1)}
@@ -74,12 +96,17 @@ export const markup=`
       <label class="midi-wide">Track events<select name="automation"><option value="">Choose an event</option></select></label>
       <p class="midi-wide">Automation is sent to MIDI devices and included in MIDI exports. The built-in instrument uses program changes.</p>
     </div></details>
+    <details class="midi-panel"><summary>Video reference</summary><div class="midi-fields">
+      <label>Local video<input type="file" name="videoFile" accept="video/*"></label>
+      ${num('videoOffset','Video time at beat 1 (s)',-3600,86400,0,'any')}
+      <video class="studio-video midi-wide" muted playsinline hidden></video>
+      <button data-act="removeVideo">Close video</button></div></details>
     <details class="midi-panel"><summary>Projects &amp; MIDI files</summary><div class="midi-fields">
       <button type="button" data-act="save">Save on this device</button><button type="button" data-act="saveCopy">Save a copy</button>
       <label>Saved projects<select name="library"><option value="">Choose a project</option></select></label><button type="button" data-act="open">Open saved project</button>
       <label class="midi-wide">Import MIDI or project<input name="import" type="file" accept=".mid,.midi,.json"></label>
       <button type="button" data-act="native">Export project</button><button type="button" data-act="smf1">Export MIDI 1</button><button type="button" data-act="smf0">Export MIDI 0</button>
-      <p class="midi-wide">MIDI exports flatten clips and omit project-only settings. Format 0 combines tracks by channel.</p>
+      <p class="midi-wide">MIDI exports contain instrument events. Export a project to keep audio regions and mixer settings. Format 0 combines tracks by channel.</p>
     </div></details>
   </div>
   <p class="midi-status" role="status"></p>

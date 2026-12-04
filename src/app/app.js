@@ -26,13 +26,16 @@ const modules = [{
   art:new URL('../art/tab.svg', import.meta.url).href,
   load:()=>import('../modules/tab/index.js')
 }, {
-  id:'midi',
-  name:'MIDI Studio',
-  description:'Compose with a piano roll, sequence clips, and record from a MIDI keyboard.',
+  id:'studio',
+  name:'Motifetti Studio',
+  description:'Arrange instruments and audio, record takes, and mix your project to WAV.',
   art:new URL('../art/midi.svg', import.meta.url).href,
   load:()=>import('../modules/midi/index.js')
+}, {
+  id:'practice',name:'Practice Room',description:'Explore chords and scales on the fretboard and train your ear and rhythm.',
+  art:metronome,load:()=>import('../modules/practice/index.js')
 }];
-const planned = [['Practice', 'M3 13h4l3-9 4 16 3-9h4'], ['Audio Effects', 'M5 4v16m7-16v16m7-16v16M2 9h6m1 7h6m1-9h6'], ['Music Theory', 'M9 17V6l10-2v11m-10 1q-6-2-6 2t6-1m10-3q-6-2-6 2t6-1']];
+const planned = [['Score recognition','M5 3h10l4 4v14H5z'], ['Polyphonic transcription','M3 12h3l2-6 4 12 3-9 3 3h3']];
 function dashboard() {
   return `<section class="hero"><div><p class="eyebrow"><b>✳</b> MUSICIAN’S WORKSPACE</p><h1>Your music toolkit<span>.</span></h1><p>A little something for every musician.</p></div><img src="${hero}" alt=""></section>
   <section class="tools"><div class="section-title"><h2>Music tools</h2><span>${modules.length} tools</span></div><div class="cards">${modules.map(m => `<a class="card ${m.id}" href="#${m.id}"><div class="art"><img src="${m.art}" alt=""></div><div class="card-info"><div><h3>${m.name}</h3><p>${m.description}</p></div><span class="arrow" aria-hidden="true">↗</span></div></a>`).join('')}</div></section>
@@ -45,7 +48,8 @@ async function route() {
   const version = ++revision;
   release?.();
   release = null;
-  const module = modules.find(m => location.hash === '#' + m.id);
+  const routeId=location.hash==='#midi'?'studio':location.hash.slice(1).split('?')[0];
+  const module = modules.find(m => routeId===m.id);
   const id = module?.id || 'home';
   document.querySelectorAll('nav a').forEach(a => a.getAttribute('href') === '#' + id ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   document.title = (module?.name || 'Overview') + ' · Motifetti';

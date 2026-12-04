@@ -124,7 +124,7 @@ export async function importGuitarPro(bytes, extension='.gp') {
               dynamic:beat.showDynamics?notesDynamics[beat.dynamics] ?? '':'',lyric:beat.lyrics?.[0] ?? '',
               chordSymbol:beat.chord?.name ?? '',articulation:beat.fermata?'fermata':'',
               tuplet:beat.hasTuplet?{actual:beat.tupletNumerator,normal:beat.tupletDenominator}:null,
-              guitarPro:copyFields(beat,beatEffects)};
+              guitarPro:copyFields(beat,beatEffects),sourceBeat:[track.index,staffIndex,barIndex,voiceIndex,beat.index]};
             if(beat.tremoloPicking?.marks) event.guitarPro.tremoloMarks=beat.tremoloPicking.marks;
             if(beat.whammyBarPoints?.length) event.guitarPro.whammy=beat.whammyBarPoints.map(point=>({offset:point.offset,value:point.value}));
             const length=eventDuration(event);
@@ -197,6 +197,7 @@ export function buildAlphaTabScore(score,sdk,settings=new sdk.Settings()) {
     if(bpm) master.tempoAutomations.push(model.Automation.buildTempoAutomation(false,0,bpm,2));
     output.addMasterBar(master);
   }
+  const slurs=[],firstNotes=new Map();
   const groups=[];
   for(const part of score.parts) {
     const parent=groups.find(group=>group[0].id===part.grandStaffOf);
@@ -326,12 +327,20 @@ export function buildAlphaTabScore(score,sdk,settings=new sdk.Settings()) {
                   [{offset:0,value:0},{offset:44,value:edits.bend*2},{offset:60,value:edits.bend*2}]:[];
               }
               for(const point of bends) note.addBendPoint(new model.BendPoint(point.offset,point.value));
+              if(!firstNotes.has(event.id)) {
+                firstNotes.set(event.id,note);
+                if(event.slurTo) slurs.push([note,event.slurTo]);
+              }
               beat.addNote(note);
             }
           }
         }
       }
     }
+  }
+  for(const [from,id] of slurs) {
+    const to=firstNotes.get(id);
+    if(to) {from.slurDestination=to;to.slurOrigin=from;to.isSlurDestination=true;}
   }
   output.finish(settings);
   return output;

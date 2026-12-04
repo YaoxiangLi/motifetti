@@ -148,7 +148,18 @@ function readMusic(reader,state,lane,variables,limit=Infinity) {
       const count=reader.integer(2,8);
       lane.push({type:'repeatStart'});
       readMusic(reader.block(),state,lane,variables);
-      lane.push({type:'repeatEnd',count});
+      if(reader.peek()==='\\alternative') {
+        if(count!==2) reader.fail('Use two passes for first and second endings.');
+        reader.take();
+        const endings=reader.block();
+        for(const number of [1,2]) {
+          lane.push({type:'ending',value:number});
+          readMusic(endings.block(),state,lane,variables);
+          if(number===1) lane.push({type:'repeatEnd',count});
+        }
+        if(endings.peek()) endings.fail('Use two volta endings.');
+        lane.push({type:'endingClear'});
+      } else lane.push({type:'repeatEnd',count});
       continue;
     }
     if(token==='\\time'||token==='\\tempo'||token==='\\key'||token==='\\clef'||token==='\\partial'||token==='\\bar') {
@@ -314,6 +325,19 @@ function readDocument(reader) {
       if(options.peek()) options.fail('Only instrumentName is supported in staff settings.');
     }
     addStaff(expression(music),name);
+    if(music.peek()==='\\addlyrics') {
+      music.take();
+      const lyrics=music.block();
+      const notes=staves.at(-1).voices[0].filter(e=>e.type==='note'&&e.pitches.length&&!e.grace);
+      let index=0;
+      while(lyrics.peek()) {
+        const token=lyrics.peek(),word=lyrics.word();
+        if(word==='--') continue;
+        if(index>=notes.length||token.startsWith('\\')) lyrics.fail('Use one lyric syllable or _ placeholder per sounded note.');
+        if(word!=='_'&&word!=='__') notes[index].lyric=word;
+        index++;
+      }
+    }
   }
   while(reader.peek()) {
     const token=reader.peek();
@@ -379,7 +403,7 @@ function assemble(metadata,staves,source) {
   const timingClaims=new Map();
   for(const {part,voices} of staves) for(const [voiceIndex,lane] of voices.entries()) {
     const voice=voiceIndex+1;
-    let index=0,used=zero,repeat=false,pendingSlur;
+    let index=0,used=zero,repeat=false,ending=0,pendingSlur;
     const measure=()=>{
       if(index>=4000) throw new Error('Use at most 4,000 measures in a LilyPond score.');
       return score.measures[index]??=makeMeasure(score.measures[index-1]?.beats,score.measures[index-1]?.unit);
@@ -408,8 +432,10 @@ function assemble(metadata,staves,source) {
         }
         continue;
       }
+      if(type==='endingClear') {ending=0;continue;}
       if(type==='note') {
         advance();
+        if(ending) measure().ending=ending;
         const {type,skipLength,slurStart,slurEnd,...data}=command;
         const item=measure();
         if(skipLength) {
@@ -444,6 +470,7 @@ function assemble(metadata,staves,source) {
       advance();
       if(used.numerator) throw new Error('Place '+type+' changes at the beginning of a measure (measure '+(index+1)+').');
       const item=measure();
+      if(type==='ending') ending=value;
       if(type==='time') {claim(type,value);Object.assign(item,value);}
       if(type==='partial') {claim(type,value);item.pickup=value;}
       if(type==='key') {
@@ -466,7 +493,7 @@ function assemble(metadata,staves,source) {
     if(pendingSlur) throw new Error('A slur needs an ending note.');
   }
   for(const {item,event,target} of slurs) {
-    if(nextEvent(score,item,event)!==target||!event.pitches.length||!target.pitches.length) throw new Error('Motifetti supports slurs between adjacent sounded events.');
+    if(!event.pitches.length||!target.pitches.length) throw new Error('Slurs must connect sounded notes.');
     event.slurTo=target.id;
   }
   if(!score.measures.some(measure=>measure.events.length)) throw new Error('The LilyPond score has no notes or rests.');

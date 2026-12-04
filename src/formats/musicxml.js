@@ -216,14 +216,6 @@ export function readMusicXML(source) {
     }
   }
   score.bpm=score.measures[0]?.tempo ?? score.bpm;
-  // Existing notation exposes adjacent slurs. Keep unsupported source relationships in the original payload.
-  for(const measure of score.measures) for(const entry of measure.events) {
-    if(entry.slurTo) {
-      const lane=measure.events.filter(item=>item.partId===entry.partId&&item.voice===entry.voice);
-      const next=lane[lane.indexOf(entry)+1] ?? score.measures[score.measures.indexOf(measure)+1]?.events.find(item=>item.partId===entry.partId&&item.voice===entry.voice);
-      if(next?.id!==entry.slurTo) {delete entry.slurTo;messages.add('Long slurs remain in the attached original MusicXML.');}
-    }
-  }
   cleanTies(score);
   score.sourceExtensions={format:'musicxml',original:source,warnings:[...messages]};
   return validateScore(score);

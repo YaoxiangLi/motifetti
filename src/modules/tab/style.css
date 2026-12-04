@@ -156,3 +156,4 @@ main:has(.tab-workspace) {width:min(1600px,calc(100% - 44px));max-width:none}
 .tab-workspace .tab-single-part[hidden] {display:none}
 .tab-workspace .tab-table :is(.tab-position,.tab-event) {font-size:calc(.8rem * var(--score-zoom,1))}
 .tab-workspace .tab-table tbody th {font-size:calc(.8rem * var(--score-zoom,1))}
+.tab-workspace .tab-duration-palette button {overflow:hidden}

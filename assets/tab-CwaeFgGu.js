@@ -1,1 +1,0 @@
-import{mount as e}from"./notation-ROD1fp1z.js";function t(t){return e(t,{startInTab:!0})}export{t as mount};

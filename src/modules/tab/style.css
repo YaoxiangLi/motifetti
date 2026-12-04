@@ -162,3 +162,11 @@ main:has(.tab-workspace) {width:min(1600px,calc(100% - 44px));max-width:none}
   .tab-workspace .tab-panel-controls button {min-height:40px}
 }
 .tab-staff-line.repeat {stroke-width:1.6}
+
+.tab-workspace[data-engraved=true] .score-title {display:none}
+.tab-engraving {position:relative;overflow:auto;max-height:min(68vh,830px);overscroll-behavior:contain;background:white}
+.tab-engraving[hidden] {display:none}
+.tab-engraving-sheet {position:relative;min-height:160px}
+.tab-engraving-cursor {position:absolute;width:2px;background:#138076;pointer-events:none}
+.tab-engraving-cursor[hidden] {display:none}
+.tab-workspace .notation-paper:has(.tab-engraving:not([hidden])) {background:white}

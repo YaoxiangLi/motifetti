@@ -409,7 +409,26 @@ try {
   console.log('LilyPond source editing, playback, diagnostic recovery, save, export and compact layout passed.');
   const guitarDesk=await context.newPage();
   await guitarDesk.goto(origin + prefix + '#tab');
+  await guitarDesk.addInitScript(()=>{
+    const start=AudioBufferSourceNode.prototype.start;
+    window.guitarSamplesStarted=0;
+    AudioBufferSourceNode.prototype.start=function(...args) {
+      if(this.buffer?.duration>=19) window.guitarSamplesStarted++;
+      return start.apply(this,args);
+    };
+  });
+  await guitarDesk.reload();
   await guitarDesk.getByRole('button',{name:'Open example',exact:true}).click();
+  await guitarDesk.locator('.tab-engraving svg').first().waitFor();
+  await guitarDesk.getByRole('button',{name:'Score + tab',exact:true}).click();
+  await guitarDesk.locator('.tab-engraving svg').first().waitFor();
+  const bank=guitarDesk.waitForResponse(response=>response.url().endsWith('/sounds/guitar/nylon.wav')&&response.ok());
+  await guitarDesk.getByRole('button',{name:'Play',exact:true}).click();
+  await bank;
+  await guitarDesk.waitForFunction(()=>window.guitarSamplesStarted>0);
+  await guitarDesk.getByRole('button',{name:'Stop',exact:true}).click();
+  await guitarDesk.getByRole('button',{name:'Tab',exact:true}).click();
+  await guitarDesk.getByRole('button',{name:'Edit notation',exact:true}).click();
   const grid=guitarDesk.getByRole('region',{name:'Arrangement and mixer'});
   const secondBar=grid.getByRole('button',{name:'Guitar · standard · Measure 2',exact:true});
   await secondBar.click();
@@ -451,6 +470,7 @@ try {
   await guitarDesk.getByRole('button',{name:'Open example',exact:true}).click();
   await guitarDesk.getByText('Saved on this device',{exact:true}).waitFor();
   assert.equal(await guitarDesk.locator('.score-title').textContent(),'Open strings');
+  await guitarDesk.locator('.tab-engraving svg').first().waitFor();
   await guitarDesk.getByText('File & library',{exact:true}).click();
   await guitarDesk.getByRole('button',{name:'Restore built-in example',exact:true}).click();
   await guitarDesk.getByText('Built-in guitar example restored.',{exact:true}).waitFor();

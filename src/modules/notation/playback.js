@@ -1,6 +1,7 @@
 import {noteTechniques,eventTechniques} from '../../music/model/guitar-techniques.js';
 import {guitarPatch,harmonicPitch} from './guitar-voice.js';
 import {unlock} from '../../core/audio.js';
+import {loadGuitarSamples,sampledGuitar} from './guitar-samples.js';
 import {addTime, duration, eventDuration, measureSpan, timeNumber, midiPitch} from '../../music/model/score.js';
 
 export function compileScore(score) {
@@ -71,7 +72,7 @@ export function compileScore(score) {
           const midi=harmonicPitch(midiPitch(pitch)+part.transpose,pitch.fret,noteFX.harmonic);
           const pluck=part.fretted || pitch.string!=null;
           const sound=part.guitarSound ?? (part.clef==='bass'?'bass':part.program>=29 && part.program<=31?'drive':
-            part.program>=26 && part.program<=28?'clean':'acoustic');
+            part.program>=26 && part.program<=28?'clean':part.program===24?'nylon':'acoustic');
           const bends=pitch.techniques?.bend==null?pitch.guitarPro?.bendPoints:
             pitch.techniques.bend?[{offset:0,value:0},{offset:44,value:pitch.techniques.bend*2},{offset:60,value:pitch.techniques.bend*2}]:[];
           const connected=eventFX.attack==='tap' || (previous && Math.abs(previous.originalEnd-at)<.08 && (previous.legato || previous.slide==='legato'));
@@ -129,6 +130,9 @@ export class Transport {
   #volume = .8;
   #master;
   #routes;
+  #samples;
+  #sampledGuitars;
+  constructor({sampledGuitars=false}={}) {this.#sampledGuitars=sampledGuitars;}
   set volume(value) {
     this.#volume = value;
     if (this.#master) this.#master.gain.setTargetAtTime(value, this.#context.currentTime, .02);
@@ -144,6 +148,9 @@ export class Transport {
     const generation = this.#generation;
     const context = await unlock();
     if (generation !== this.#generation) return;
+    const samples=this.#sampledGuitars?await loadGuitarSamples(context,timeline.notes):null;
+    if (generation !== this.#generation) return;
+    this.#samples=samples;
     this.#context = context;
     this.#master = context.createGain();
     this.#master.gain.value = this.#volume;
@@ -207,20 +214,24 @@ export class Transport {
   }
 
   #sound(context, note, at, end) {
-    const oscillator = context.createOscillator();
+    const sample=sampledGuitar(context,this.#samples,note);
+    const oscillator=sample?.source??context.createOscillator();
     const gain = context.createGain();
     const pan = context.createStereoPanner?.();
     const patch=note.pluck && !note.drum ? guitarPatch(context,note.sound) : null;
     const filter=patch?context.createBiquadFilter():null;
-    oscillator.type = note.drum === 36 ? 'sine' : note.drum ? 'square' :
-      note.program>=29 && note.program<=31?'sawtooth':'triangle';
-    oscillator.frequency.value = note.drum === 36 ? 125 : note.drum ? 350 + note.drum*32 : 440 * 2 ** ((note.midi - 69) / 12);
     const scrape=note.slide?.startsWith('scrape');
-    if(scrape) oscillator.type='sawtooth';
-    else if(patch && !note.dead) oscillator.setPeriodicWave(patch.wave);
+    const pitchControl=sample?oscillator.playbackRate:oscillator.frequency;
+    if(!sample) {
+      oscillator.type = note.drum === 36 ? 'sine' : note.drum ? 'square' :
+        note.program>=29 && note.program<=31?'sawtooth':'triangle';
+      pitchControl.value=note.drum===36?125:note.drum?350+note.drum*32:440*2**((note.midi-69)/12);
+      if(scrape) oscillator.type='sawtooth';
+      else if(patch&&!note.dead) oscillator.setPeriodicWave(patch.wave);
+    }
     if(filter) {
       filter.type='lowpass';
-      filter.frequency.value=note.dead?850:note.palmMute?1400:patch.lowpass;
+      filter.frequency.value=note.dead?850:note.palmMute?1400:sample?11000:patch.lowpass;
       if(['open','closed'].includes(note.wah)) {
         filter.type='bandpass';
         filter.Q.value=2.3;
@@ -235,17 +246,17 @@ export class Transport {
       oscillator.frequency.exponentialRampToValueAtTime(oscillator.frequency.value*.36,end);
     }
     if(!note.drum && (note.bends?.length || note.slideTarget || ['up','down','scrapeUp','scrapeDown'].includes(note.slide))) {
-      const frequency=oscillator.frequency.value;
-      oscillator.frequency.setValueAtTime(frequency,at);
+      const frequency=pitchControl.value;
+      pitchControl.setValueAtTime(frequency,at);
       for(const point of note.bends ?? []) {
         const ratio=Math.max(0,Math.min(1,point.offset/60));
         const target=frequency*2**(Math.max(-48,Math.min(48,point.value))/24);
-        oscillator.frequency.linearRampToValueAtTime(target,at+(end-at)*ratio);
+        pitchControl.linearRampToValueAtTime(target,at+(end-at)*ratio);
       }
       if(!note.bends?.length) {
         const slide=note.slideTarget ?? note.midi+((note.slide==='up'||note.slide==='scrapeUp')?5:-5);
-        oscillator.frequency.setValueAtTime(frequency,at+(end-at)*.62);
-        oscillator.frequency.exponentialRampToValueAtTime(440*2**((slide-69)/12),end);
+        pitchControl.setValueAtTime(frequency,at+(end-at)*.62);
+        pitchControl.exponentialRampToValueAtTime(frequency*2**((slide-note.midi)/12),end);
       }
     }
     const lfo=note.vibrato && note.vibrato!=='none'?context.createOscillator():null;
@@ -258,16 +269,16 @@ export class Transport {
       lfo.start(at);
       lfo.stop(end);
     }
-    const peak=note.gain*.11*(note.connected ? .72 : 1);
+    const peak=note.gain*(sample ? .24 : .11)*(note.connected ? .72 : 1);
     const attackRatio=note.fade==='in' ? .8 : note.fade==='swell' ? .45 : null;
-    const attackEnd=Math.min(at+(attackRatio?(end-at)*attackRatio:note.connected ? .025 : note.pluck ? .004 : .012),end);
+    const attackEnd=Math.min(at+(attackRatio?(end-at)*attackRatio:note.connected ? .025 : sample ? .0015 : note.pluck ? .004 : .012),end);
     gain.gain.setValueAtTime(0,at);
     gain.gain.linearRampToValueAtTime(peak,attackEnd);
-    if(note.pluck && attackEnd<end) {
+    if(note.pluck && attackEnd<end&&(!sample||note.fade==='out'||note.fade==='swell')) {
       const sustain=Math.max(.00001,peak*(note.fade==='out'||note.fade==='swell' ? .015:patch?.sustain ?? .28)*(note.swell ?? 1));
       gain.gain.exponentialRampToValueAtTime(sustain,end);
     } else if(note.swell && note.swell!==1) gain.gain.linearRampToValueAtTime(peak*note.swell,end);
-    gain.gain.setTargetAtTime(0, end, .018);
+    gain.gain.setTargetAtTime(0,end,sample ? .036 : .018);
     if(filter) oscillator.connect(filter).connect(gain);
     else oscillator.connect(gain);
     const route = this.#routes[note.effect];
@@ -292,7 +303,8 @@ export class Transport {
       if(lfo) this.#nodes.delete(lfo);
       this.#nodes.delete(oscillator);
     };
-    oscillator.start(at);
+    if(sample) oscillator.start(at,sample.offset,sample.duration);
+    else oscillator.start(at);
     oscillator.stop(end + release);
   }
 

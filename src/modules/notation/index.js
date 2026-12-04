@@ -1,6 +1,7 @@
 import {guitarFlags,guitarChoices,guitarSounds,noteTechniques,eventTechniques} from '../../music/model/guitar-techniques.js';
 import {tuningPresets, stringsOf, frettedPitch, makeFrettedPart, retunePart, assignFingerings, newTabScore, demoTabScore} from '../../music/model/fretted.js';
 import {setupTabWorkspace} from '../tab/workspace.js';
+import {createEngraving} from '../tab/engraving.js';
 import {clefAt,clefs} from '../../music/model/clefs.js';
 import {fretFor, guitarTuning, mixerGroups, percussion} from '../../music/model/instruments.js';
 import {editableScore, demoScore, duration, noteValues, makeMeasure, makePart, validateScore, cleanTies,
@@ -87,7 +88,7 @@ export function mount(root,{startInTab=false}={}) {
           ${techniqueSelect('picking','Tremolo picking')}${techniqueSelect('stroke','Stroke')}${techniqueSelect('fade','Volume envelope')}${techniqueSelect('attack','Attack')}${techniqueSelect('wah','Wah pedal')}
         </div></fieldset>
       </details>
-      <div class="notation-paper"><div class="score-title"></div><div class="score-surface" tabindex="0" aria-label="Score. Use A through G to enter notes."></div><div class="score-data" hidden></div><a class="notation-credits" href="https://alphatab.net/" hidden>♪ alphaTab.net</a></div>
+      <div class="notation-paper"><div class="score-title"></div><div class="score-surface" tabindex="0" aria-label="Score. Use A through G to enter notes."></div>${startInTab?'<div class="tab-engraving" aria-label="Engraved score" hidden></div>':''}<div class="score-data" hidden></div><a class="notation-credits" href="https://alphatab.net/" hidden>♪ alphaTab.net</a></div>
       <p class="notation-keys">Click a staff to place a note. A–G enters pitches, R enters a rest, Shift-click selects a range. Delete removes the selection.</p>
     </div><aside class="notation-inspector">
       <label>Score title<input data-field="title" maxlength="120"></label>
@@ -155,7 +156,7 @@ export function mount(root,{startInTab=false}={}) {
   const surface = root.querySelector('.score-surface'), data = root.querySelector('.score-data');
   const status = message => { root.querySelector('output').textContent = message; };
   const abort = new AbortController();
-  const transport = new Transport();
+  const transport = new Transport({sampledGuitars:startInTab});
   const tabEditor=root.querySelector('.tab-editor');
   const lilyEditor=root.querySelector('.lily-editor');
   const lilyField=field('lilySource');
@@ -183,7 +184,7 @@ export function mount(root,{startInTab=false}={}) {
   let score = blankScore(), project = {id:identity(), revision:0}, records = [];
   let partId = score.parts[0].id, selection = {measure:score.measures[0].id};
   let past = [], future = [], busy = false, dirty = false, position = 0, activePlayback = new Set();
-  let saveTimer, clipboard;
+  let saveTimer, clipboard, audioStarting=false, audioRequest=0;
   function queueSave() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => save(false).catch(tellError), 450);
@@ -205,6 +206,21 @@ export function mount(root,{startInTab=false}={}) {
   }
   const pitch = () => event()?.pitches.find(note => note.id === selection.pitch) ?? event()?.pitches[0];
   const tellError = error => status(error.message);
+  let engraved=false, engravingRevision=0;
+  const engraving=startInTab?createEngraving(root.querySelector('.tab-engraving'),{
+    signal:abort.signal,
+    select({partId:nextPart,measureId,voice,entry}) {
+      partId=nextPart;
+      field('voice').value=voice;
+      selection={measure:measureId,event:entry?.id,pitch:entry?.pitches[0]?.id};
+      refresh();
+    },
+    fail() {
+      engraved=false;
+      redraw();
+      status('The engraved view could not open this score. The editor is available.');
+    }
+  }):null;
   const tabWorkspace=startInTab?setupTabWorkspace(root.querySelector('.notation'),{
     signal:abort.signal,
     navigate(nextPart,nextMeasure) {
@@ -213,6 +229,7 @@ export function mount(root,{startInTab=false}={}) {
       selection={measure:nextId};
       stop(compileScore(score).starts[score.measures.findIndex(measure=>measure.id===nextId)]);
       refresh();
+      if(engraved) engraving.mark(score.measures.findIndex(measure=>measure.id===nextId),true);
       const target=[...surface.querySelectorAll('.tab-measure,.score-slot')].find(node=>
         node.dataset.measure===nextId&&(!node.dataset.part||node.dataset.part===partId));
       target?.scrollIntoView({block:'nearest',inline:'nearest'});
@@ -237,12 +254,15 @@ export function mount(root,{startInTab=false}={}) {
   }):null;
   function stop(at = 0) {
     transport.stop(at);
+    audioStarting=false;
+    audioRequest++;
     position = at;
     field('seek').value = at;
     button('play').textContent = 'Play';
     for (const item of activePlayback) item.classList.remove('sounding');
     activePlayback.clear();
     tabWorkspace?.mark(null);
+    engraving?.mark(score.measures.indexOf(current()));
   }
   function snapshot() { return {score:structuredClone(score), selection:{...selection}, partId, voice:field('voice').value}; }
   function restore(state) {
@@ -257,6 +277,8 @@ export function mount(root,{startInTab=false}={}) {
       if(!fromLily && score.sourceExtensions?.lilyCurrent!=null) delete score.sourceExtensions.lilyCurrent;
       cleanTies(score);
       validateScore(score);
+      if(score.sourceExtensions?.format==='guitar-pro') score.sourceExtensions.tabEngravingEdited=true;
+      engravingRevision++;
       past.push(previous);
       if (past.length > 80) past.shift();
       future = [];
@@ -277,6 +299,7 @@ export function mount(root,{startInTab=false}={}) {
     if (!from.length || busy) return;
     to.push(snapshot());
     restore(from.pop());
+    engravingRevision++;
     updateLilySource();
     dirty = true;
     stop();
@@ -291,6 +314,8 @@ export function mount(root,{startInTab=false}={}) {
     clearTimeout(saveTimer);
     stop();
     score = structuredClone(record.score);
+    engraved=startInTab&&score.measures.some(measure=>measure.events.some(event=>event.pitches.length));
+    engravingRevision++;
     lilyChanged=false;
     updateLilySource();
     project = {id:record.id,revision:record.revision};
@@ -389,9 +414,22 @@ export function mount(root,{startInTab=false}={}) {
     redraw();
   }
   function redraw() {
-    const view = field('view').value;
-    surface.hidden = view === 'data' || view === 'roll';
-    data.hidden = !surface.hidden;
+    const view=field('view').value;
+    const dataView=view==='data'||view==='roll';
+    const showEngraving=engraved&&!dataView;
+    surface.hidden=dataView||showEngraving;
+    data.hidden=!dataView;
+    if(engraving) {
+      root.querySelector('.tab-workspace').dataset.engraved=String(showEngraving);
+      button('tab-render').hidden=dataView;
+      button('tab-render').textContent=showEngraving?'Edit notation':'Engraved view';
+      if(showEngraving) {
+        engraving.mark(score.measures.indexOf(current()));
+        void engraving.show(score,{revision:engravingRevision,view,partId,
+          activeOnly:view==='tab'||field('singlePart').checked,zoom:+field('zoom').value/100});
+      } else engraving.hide();
+      root.querySelector('.notation-credits').hidden=showEngraving||score.sourceExtensions?.format!=='guitar-pro';
+    }
     const inTab=view==='tab'||view==='combined';
     if(tabWorkspace) field('singlePart').closest('label').hidden=view==='tab'||view==='roll'||view==='data';
     tabEditor.hidden=!inTab;
@@ -401,7 +439,7 @@ export function mount(root,{startInTab=false}={}) {
       const label=field(name).closest('label');
       if(label.parentElement!==rhythmHost) rhythmHost.append(label);
     }
-    root.querySelector('.notation-keys').hidden=inTab;
+    root.querySelector('.notation-keys').hidden=inTab||showEngraving;
     surface.classList.toggle('tab-surface',inTab);
     surface.setAttribute('aria-label',inTab?'Tablature. Select a string and enter a fret.':'Score. Use A through G to enter notes.');
     if(!surface.hidden) {
@@ -532,6 +570,7 @@ export function mount(root,{startInTab=false}={}) {
     if(tabWorkspace) {
       const occurrence=running&&timeline.occurrences.findLast(item=>item.at<=at);
       tabWorkspace.mark(occurrence?.id??null);
+      if(engraved) engraving.mark(occurrence?score.measures.findIndex(measure=>measure.id===occurrence.id):score.measures.indexOf(current()),running);
     }
     const ids=new Set(timeline.cursors.filter(item=>item.at<=at && item.end>at).map(item=>item.id));
     for(const item of activePlayback) if(!ids.has(item.dataset.event)) {
@@ -851,7 +890,14 @@ export function mount(root,{startInTab=false}={}) {
       status('Deleted from library. The open score is still available.');
       await library();
     },
+    'tab-render':()=>{
+      engraved=!engraved;
+      redraw();
+      if(!engraved) surface.focus({preventScroll:true});
+    },
     print:()=>{
+      const previousRenderer=engraved;
+      engraved=false;
       const view=field('view').value;
       field('view').value=['tab','combined'].includes(view)?view:'page';
       redraw();
@@ -860,11 +906,12 @@ export function mount(root,{startInTab=false}={}) {
       document.head.append(settings);
       try { window.print(); } finally { settings.remove(); }
       field('view').value=view;
+      engraved=previousRenderer;
       redraw();
     },
     stop:()=>stop(),
     play:async()=>{
-      if(transport.running) {stop(transport.position);return;}
+      if(audioStarting||transport.running) {stop(transport.position);return;}
       const timeline=compileScore(score);
       const loop=field('loop').checked;
       const index=score.measures.indexOf(current());
@@ -875,7 +922,17 @@ export function mount(root,{startInTab=false}={}) {
         beats:measure.beats, interval:240/(measure.unit*(measure.tempo ?? score.bpm))
       } : null;
       transport.volume=+field('master').value;
-      await transport.play(timeline,start,end,loop,(at,running)=>playback(at,running,timeline),countIn,field('clickTrack').checked);
+      audioStarting=true;
+      const request=++audioRequest;
+      button('play').textContent='Cancel playback';
+      try {
+        await transport.play(timeline,start,end,loop,(at,running)=>playback(at,running,timeline),countIn,field('clickTrack').checked);
+      } finally {
+        if(request===audioRequest) {
+          audioStarting=false;
+          button('play').textContent=transport.running?'Pause':'Play';
+        }
+      }
     }
   };
   function applyLily() {
@@ -1108,6 +1165,7 @@ export function mount(root,{startInTab=false}={}) {
   return ()=>{
     abort.abort();
     observer.disconnect();
+    engraving?.destroy();
     transport.stop();
     clearTimeout(saveTimer);
     if(dirty && !busy) save(false).catch(() => {});

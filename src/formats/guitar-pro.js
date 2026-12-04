@@ -12,7 +12,7 @@ const extensionPattern=/\.(gp3|gp4|gp5|gpx|gp|gp8)$/i;
 const clefs=['percussion','tenor','alto','bass','treble'];
 const velocities=[24,32,48,64,80,96,112,124];
 const notesDynamics=['pp','pp','p','mp','mf','f','ff','ff'];
-const soundPrograms={acoustic:25,clean:27,drive:30,bass:33};
+const soundPrograms={nylon:24,acoustic:25,clean:27,drive:30,bass:33};
 const noteFlags={legato:'isHammerPullOrigin',palmMute:'isPalmMute',letRing:'isLetRing',dead:'isDead',ghost:'isGhost'};
 function mappedIndex(value,values) {
   return Math.max(0,values.indexOf(value));
@@ -172,11 +172,9 @@ function modelClef(name,sdk) {
   return {clef,clefOttava:ottava};
 }
 
-export async function exportGuitarPro(score) {
+export function buildAlphaTabScore(score,sdk,settings=new sdk.Settings()) {
   validateScore(score);
-  const sdk=await alphaTab();
   const {model}=sdk;
-  const settings=new sdk.Settings();
   const output=new model.Score();
   output.title=score.metadata.title;
   output.music=score.metadata.composers?.join(', ') ?? '';
@@ -243,10 +241,24 @@ export async function exportGuitarPro(score) {
           for(const event of rhythm) {
             const beat=new model.Beat();
             beat.duration=event.value;
+            if(event.spacer) {
+              const {numerator,denominator}=event.spacer;
+              const shape=[1,2,4,8,16,32,64].map(value=>{
+                const ratio=duration(numerator*value,denominator);
+                return {value,actual:ratio.denominator,normal:ratio.numerator};
+              }).filter(item=>item.actual<=16&&item.normal<=16).sort((a,b)=>
+                Math.abs(a.actual-a.normal)-Math.abs(b.actual-b.normal))[0];
+              if(!shape) throw new Error('This spacer cannot be represented in alphaTab’s score model.');
+              beat.duration=shape.value;
+              beat.tupletNumerator=shape.actual===shape.normal?-1:shape.actual;
+              beat.tupletDenominator=shape.actual===shape.normal?-1:shape.normal;
+            }
             beat.dots=event.dots;
             beat.graceType=event.grace?model.GraceType.BeforeBeat:model.GraceType.None;
-            beat.tupletNumerator=event.tuplet?.actual ?? -1;
-            beat.tupletDenominator=event.tuplet?.normal ?? -1;
+            if(!event.spacer) {
+              beat.tupletNumerator=event.tuplet?.actual ?? -1;
+              beat.tupletDenominator=event.tuplet?.normal ?? -1;
+            }
             if(event.lyric) beat.lyrics=[event.lyric];
             beat.dynamics=velocities.reduce((best,value,i)=>Math.abs(value-event.velocity)<Math.abs(velocities[best]-event.velocity)?i:best,0);
             beat.showDynamics=Boolean(event.dynamic);
@@ -321,7 +333,13 @@ export async function exportGuitarPro(score) {
     }
   }
   output.finish(settings);
-  return new sdk.exporter.Gp7Exporter().export(output,settings);
+  return output;
+}
+
+export async function exportGuitarPro(score) {
+  const sdk=await alphaTab();
+  const settings=new sdk.Settings();
+  return new sdk.exporter.Gp7Exporter().export(buildAlphaTabScore(score,sdk,settings),settings);
 }
 
 export const guitarPro={

@@ -89,6 +89,7 @@ export function demoTabScore() {
   const score=newTabScore('Open strings');
   score.bpm=100;
   const part=score.parts[0];
+  part.guitarSound='nylon';
   const add=(measure,value,positions)=>measure.events.push({
     id:crypto.randomUUID(),partId:part.id,voice:1,value,dots:0,velocity:90,
     pitches:positions.map(([string,fret])=>({...frettedPitch(part,string,fret),id:crypto.randomUUID()}))

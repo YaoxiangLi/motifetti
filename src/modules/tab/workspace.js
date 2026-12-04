@@ -72,7 +72,9 @@ export function setupTabWorkspace(section,{signal,navigate,mix,onRhythm}) {
   const otherViews=element('div','tab-play-fields');
   otherViews.append(view.closest('label'),find('[data-field=zoom]').closest('label'),find('[data-field=singlePart]').closest('label'));
   more.append(otherViews);
-  views.prepend(viewModes,more);
+  const render=control('Engraved view');
+  render.dataset.do='tab-render';
+  views.prepend(viewModes,more,render);
   const palette=element('div','tab-duration-palette');
   const paletteLabels=['Whole','Half','Quarter','Eighth','Sixteenth','Thirty-second','Sixty-fourth'];
   const glyphs=['','','','','','',''];

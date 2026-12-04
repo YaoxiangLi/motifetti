@@ -16,7 +16,7 @@ export const guitarChoices = {
   attack:{normal:'Normal',slap:'Slap',pop:'Pop',tap:'Tap'},
   wah:{none:'Off',open:'Open',closed:'Closed'}
 };
-export const guitarSounds={acoustic:'Steel-string acoustic',clean:'Clean electric',drive:'Overdriven electric',bass:'Electric bass'};
+export const guitarSounds={nylon:'Nylon-string classical',acoustic:'Steel-string acoustic',clean:'Clean electric',drive:'Overdriven electric',bass:'Electric bass'};
 
 export function noteTechniques(head) {
 

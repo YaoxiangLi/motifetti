@@ -1,0 +1,1 @@
+import{t as e}from"./rolldown-runtime-DK3Fl9T5.js";var t=e({unlock:()=>r}),n;async function r(){let e=window.AudioContext||window.webkitAudioContext;if(!e)throw Error(`Web Audio is unavailable in this browser.`);return(!n||n.state===`closed`)&&(n=new e),n.state!==`running`&&await n.resume(),n}export{r as n,t};

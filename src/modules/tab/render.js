@@ -1,3 +1,4 @@
+import {techniqueMarks,eventTechniques,guitarChoices} from '../../music/model/guitar-techniques.js';
 import {stringsOf} from '../../music/model/fretted.js';
 import {midiToWritten} from '../../formats/timing.js';
 import {pitchLabel,voiceEvents} from '../../music/model/score.js';
@@ -33,6 +34,9 @@ export function drawTablature(surface, score, selection, part, voice, activeStri
       Object.assign(selector.dataset,{event:event.id,measure:measure.id,part:part.id,voice:String(voice)});
       selector.setAttribute('aria-pressed',String(active&&selection.event===event.id));
       selector.setAttribute('aria-label','Event '+(column+1)+' · '+label);
+      const effects=eventTechniques(event);
+      const labels=['stroke','fade','picking','attack','wah'].filter(key=>effects[key]&&!['none','normal'].includes(effects[key])).map(key=>guitarChoices[key][effects[key]]);
+      if(labels.length) append(cell,'small',labels.join(' · '),'tab-technique');
     }
     append(header,'th','Next');
     const body=append(table,'tbody');
@@ -45,6 +49,11 @@ export function drawTablature(surface, score, selection, part, voice, activeStri
         const head=event?.pitches.find(pitch=>pitch.string===string);
         const selector=append(cell,'button',head?String(head.fret):'–','tab-position');
         selector.type='button';
+        const marks=techniqueMarks(head);
+        if(marks.length) {
+          append(cell,'small',marks.join(' '),'tab-technique');
+          selector.title=marks.join(', ');
+        }
         const selected=active&&activeString===string&&selection.event===event?.id;
         selector.setAttribute('aria-pressed',String(selected));
         selector.setAttribute('aria-label',event ?

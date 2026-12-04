@@ -1,3 +1,4 @@
+import {guitarFlags,guitarSounds,validateTechniques} from './guitar-techniques.js';
 import {clefs} from './clefs.js';
 import {fretFor, mixerGroups, percussion} from './instruments.js';
 
@@ -114,6 +115,7 @@ export function validateScore(score) {
   check(Array.isArray(score.parts) && score.parts.length && Array.isArray(score.measures) && score.measures.length, 'A score needs parts and measures.');
   for (const part of score.parts) {
     unique(part.id);
+    if(part.guitarSound!=null) check(Object.hasOwn(guitarSounds,part.guitarSound),'Invalid guitar sound.');
     if (part.group != null) check(mixerGroups.includes(part.group), 'Invalid mixer group.');
     if (part.effect != null) check(['dry','echo','warm'].includes(part.effect), 'Invalid effect route.');
     if (part.capo != null) check(integer(part.capo,0,12), 'Invalid capo.');
@@ -146,6 +148,7 @@ export function validateScore(score) {
     const offsets = new Map();
     for (const event of measure.events) {
       unique(event.id);
+      validateTechniques(event,['picking','stroke','fade','attack','wah']);
       check(parts.has(event.partId) && integer(event.voice, 1, 8) && noteValues.includes(event.value) &&
         integer(event.dots, 0, 2) && integer(event.velocity, 1, 127), 'Invalid score event.');
       if (event.offsetMs != null) check(integer(event.offsetMs,-250,250), 'Invalid playback offset.');
@@ -161,6 +164,7 @@ export function validateScore(score) {
       if (event.slurTo) check(event.pitches.length && next?.pitches.length && next.id === event.slurTo, 'A slur must connect adjacent sounded events.');
       for (const pitch of event.pitches) {
         unique(pitch.id);
+        validateTechniques(pitch,['slide','vibrato','harmonic'],Object.keys(guitarFlags));
         check(typeof pitch.step === 'string' && pitch.step.length === 1 && pitchSteps.includes(pitch.step) &&
           integer(pitch.octave, 0, 9) && integer(pitch.alter, -2, 2), 'Invalid pitch.');
         if (pitch.string != null) {

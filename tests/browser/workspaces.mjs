@@ -321,6 +321,14 @@ try {
   await tabs.locator('[data-field=tabFret]').fill('2');
   await tabs.locator('[data-field=tabFret]').press('Enter');
   await tabs.getByRole('button',{name:'Event 1, string 5, fret 2',exact:true}).waitFor();
+  await tabs.getByText('Guitar techniques',{exact:true}).click();
+  await tabs.locator('[data-field=guitarSound]').selectOption('drive');
+  await tabs.getByLabel('Palm mute',{exact:true}).check();
+  await tabs.locator('[data-field=tech-bend]').fill('2');
+  await tabs.locator('[data-field=tech-bend]').press('Tab');
+  await tabs.locator('[data-field=tech-vibrato]').selectOption('wide');
+  await tabs.locator('.tab-technique').getByText(/P.M. bend 2 vib./).waitFor();
+
   await tabs.locator('[data-field=view]').selectOption('page');
   assert.equal(await tabs.locator('.score-event [data-pitch]').count(),2);
   await tabs.locator('[data-field=view]').selectOption('tab');
@@ -349,6 +357,7 @@ try {
   const gpBytes=await readFile(await gpFile.path());
   await tabs.locator('[data-field=file]').setInputFiles({name:'roundtrip.gp',mimeType:'application/octet-stream',buffer:gpBytes});
   await tabs.getByText('♪ alphaTab.net',{exact:true}).waitFor();
+  await tabs.locator('.tab-technique').getByText(/P.M. bend 2 vib./).waitFor();
   await tabs.getByRole('button',{name:'Event 1, string 6, fret 3',exact:true}).waitFor();
   await tabs.screenshot({path:join(screenshots,'guitar-tabs.png'),fullPage:true});
   await tabs.close();

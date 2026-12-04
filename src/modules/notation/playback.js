@@ -1,3 +1,5 @@
+import {noteTechniques,eventTechniques} from '../../music/model/guitar-techniques.js';
+import {guitarPatch,harmonicPitch} from './guitar-voice.js';
 import {unlock} from '../../core/audio.js';
 import {addTime, duration, eventDuration, measureSpan, timeNumber, midiPitch} from '../../music/model/score.js';
 
@@ -9,6 +11,7 @@ export function compileScore(score) {
   const parts = new Map(score.parts.map(part => [part.id, part]));
   const sequence = [];
   const dynamicsByVoice = new Map();
+  const strings = new Map();
   let repeatStart = 0;
   for (const [index, measure] of score.measures.entries()) {
     if (measure.repeatStart) repeatStart = index;
@@ -45,22 +48,52 @@ export function compileScore(score) {
       if (event.dynamic) dynamicsByVoice.set(key,dynamics[event.dynamic]);
       const swell = event.hairpin === 'crescendo' ? 1.35 : event.hairpin === 'diminuendo' ? .62 : 1;
       const velocity = Math.min(1, event.velocity / 127 * (dynamicsByVoice.get(key) ?? 1) * (event.articulation==='accent'?1.17:1));
-      for (const pitch of event.pitches) {
+      const eventFX=eventTechniques(event);
+      const stroke=eventFX.stroke ?? 'none';
+      const pitches=stroke==='none'?event.pitches:[...event.pitches].sort((left,right)=>
+        ((left.string ?? 0)-(right.string ?? 0))*(stroke.endsWith('Up')?1:-1));
+      for (const [stringIndex,pitch] of pitches.entries()) {
+        const noteFX=noteTechniques(pitch);
+        const stringKey=pitch.string?key+':'+pitch.string:null;
+        const previous=stringKey?strings.get(stringKey):null;
         if (end <= at) continue;
         let note = tied.get(pitch.id);
         if (note && Math.abs(note.end - at) > .000001) note = undefined;
         tied.delete(pitch.id);
         if (note) note.end = end;
         else {
-          const palmMute=pitch.guitarPro?.isPalmMute || event.guitarPro?.isPalmMute;
-          const gate = (event.gate ?? 100)/100 * (palmMute ? .48 : 1) * (event.articulation==='staccato' ? .55 : event.articulation==='fermata' ? 1.5 : 1);
+          const palmMute=noteFX.palmMute ?? Boolean(event.guitarPro?.isPalmMute);
+          const delay=stroke==='none'?0:stringIndex*Math.min((end-at)/Math.max(1,pitches.length+1),stroke.startsWith('arp') ? .085 : .025);
+          const gate = (event.gate ?? 100)/100 * (palmMute ? .48 : 1) * (noteFX.dead ? .18 : 1) * (event.articulation==='staccato' ? .55 : event.articulation==='fermata' ? 1.5 : 1);
           const groupGain = score.mix?.groupGain?.[part.group] ?? 1;
-          const attack = pitch.tie ? at : Math.max(0,at+(event.offsetMs ?? 0)/1000);
-          note = {at:attack, end:attack+(end-at)*(pitch.tie?1:gate), midi:midiPitch(pitch)+part.transpose,
-            gain:part.gain*groupGain*velocity*(pitch.guitarPro?.isGhost ? .55 : 1), pan:part.pan,
+          const attack=pitch.tie?at:Math.max(0,at+delay+(event.offsetMs ?? 0)/1000);
+          const midi=harmonicPitch(midiPitch(pitch)+part.transpose,pitch.fret,noteFX.harmonic);
+          const pluck=part.fretted || pitch.string!=null;
+          const sound=part.guitarSound ?? (part.clef==='bass'?'bass':part.program>=29 && part.program<=31?'drive':
+            part.program>=26 && part.program<=28?'clean':'acoustic');
+          const bends=pitch.techniques?.bend==null?pitch.guitarPro?.bendPoints:
+            pitch.techniques.bend?[{offset:0,value:0},{offset:44,value:pitch.techniques.bend*2},{offset:60,value:pitch.techniques.bend*2}]:[];
+          const connected=eventFX.attack==='tap' || (previous && Math.abs(previous.originalEnd-at)<.08 && (previous.legato || previous.slide==='legato'));
+          note = {at:attack, end:attack+Math.max(.01,end-at-delay)*(pitch.tie?1:gate), midi,
+            originalEnd:end,legato:noteFX.legato,slide:noteFX.slide,letRing:noteFX.letRing,
+            vibrato:noteFX.vibrato,dead:noteFX.dead,palmMute,fade:eventFX.fade,connected,sound,attackType:eventFX.attack,wah:eventFX.wah,
+            gain:part.gain*groupGain*velocity*(noteFX.ghost ? .55 : 1), pan:part.pan,
             effect:part.effect, drum:pitch.drum ?? event.drum, swell,
-            bends:pitch.guitarPro?.bendPoints, program:part.program,
-            pluck:part.fretted || pitch.string!=null};
+            bends,program:part.program,pluck};
+          if(previous?.letRing) previous.end=Math.min(attack,Math.max(previous.end,previous.originalEnd));
+          if(previous?.slide==='shift' || previous?.slide==='legato') {
+            previous.slideTarget=midi;
+          }
+          if(note.letRing && !palmMute && !noteFX.dead) note.end=Math.max(note.end,end+Math.min(1.6,(end-at)*1.3));
+          if(stringKey) strings.set(stringKey,note);
+          const pulse=stroke==='rasgueado'?8:({tremolo8:2,tremolo16:4,tremolo32:8})[eventFX.picking];
+          if(pulse && !pitch.tie) {
+            const interval=60/tempos[index]/pulse;
+            for(let hit=attack;hit<note.end-.001;hit+=interval) {
+              notes.push({...note,at:hit,end:Math.min(note.end,hit+interval*.9)});
+            }
+            continue;
+          }
           if(event.ornament==='trill' && !pitch.tie && !event.drum) {
             const count = Math.max(2,Math.min(8,Math.floor((note.end-at)/.075)));
             for(let i=0;i<count;i++) notes.push({...note,at:at+(note.end-at)*i/count,
@@ -80,6 +113,7 @@ export function compileScore(score) {
     ends[index] ??= start;
     if (sequence[occurrence+1]?.index !== index+1) {
       tied.clear();
+      strings.clear();
       dynamicsByVoice.clear();
     }
   }
@@ -175,32 +209,66 @@ export class Transport {
     const oscillator = context.createOscillator();
     const gain = context.createGain();
     const pan = context.createStereoPanner?.();
+    const patch=note.pluck && !note.drum ? guitarPatch(context,note.sound) : null;
+    const filter=patch?context.createBiquadFilter():null;
     oscillator.type = note.drum === 36 ? 'sine' : note.drum ? 'square' :
       note.program>=29 && note.program<=31?'sawtooth':'triangle';
     oscillator.frequency.value = note.drum === 36 ? 125 : note.drum ? 350 + note.drum*32 : 440 * 2 ** ((note.midi - 69) / 12);
+    const scrape=note.slide?.startsWith('scrape');
+    if(scrape) oscillator.type='sawtooth';
+    else if(patch && !note.dead) oscillator.setPeriodicWave(patch.wave);
+    if(filter) {
+      filter.type='lowpass';
+      filter.frequency.value=note.dead?850:note.palmMute?1400:patch.lowpass;
+      if(['open','closed'].includes(note.wah)) {
+        filter.type='bandpass';
+        filter.Q.value=2.3;
+        filter.frequency.value=note.wah==='open'?1750:650;
+      } else if(['slap','pop'].includes(note.attackType)) {
+        filter.frequency.setValueAtTime(7000,at);
+        filter.frequency.exponentialRampToValueAtTime(patch.lowpass,Math.min(end,at+.045));
+      }
+    }
     if(note.drum) {
       end=Math.min(end,at+(note.drum===36?.15:.065));
       oscillator.frequency.exponentialRampToValueAtTime(oscillator.frequency.value*.36,end);
     }
-    if(!note.drum && note.bends?.length) {
+    if(!note.drum && (note.bends?.length || note.slideTarget || ['up','down','scrapeUp','scrapeDown'].includes(note.slide))) {
       const frequency=oscillator.frequency.value;
       oscillator.frequency.setValueAtTime(frequency,at);
-      for(const point of note.bends) {
+      for(const point of note.bends ?? []) {
         const ratio=Math.max(0,Math.min(1,point.offset/60));
         const target=frequency*2**(Math.max(-48,Math.min(48,point.value))/24);
         oscillator.frequency.linearRampToValueAtTime(target,at+(end-at)*ratio);
       }
+      if(!note.bends?.length) {
+        const slide=note.slideTarget ?? note.midi+((note.slide==='up'||note.slide==='scrapeUp')?5:-5);
+        oscillator.frequency.setValueAtTime(frequency,at+(end-at)*.62);
+        oscillator.frequency.exponentialRampToValueAtTime(440*2**((slide-69)/12),end);
+      }
     }
-    const peak=note.gain*.11;
-    const attackEnd=Math.min(at+(note.pluck ? .004 : .012),end);
+    const lfo=note.vibrato && note.vibrato!=='none'?context.createOscillator():null;
+    const depth=lfo?context.createGain():null;
+    if(lfo) {
+      lfo.frequency.value=5.1;
+      depth.gain.setValueAtTime(0,at);
+      depth.gain.linearRampToValueAtTime(note.vibrato==='wide'?45:19,Math.min(end,at+.07));
+      lfo.connect(depth).connect(oscillator.detune);
+      lfo.start(at);
+      lfo.stop(end);
+    }
+    const peak=note.gain*.11*(note.connected ? .72 : 1);
+    const attackRatio=note.fade==='in' ? .8 : note.fade==='swell' ? .45 : null;
+    const attackEnd=Math.min(at+(attackRatio?(end-at)*attackRatio:note.connected ? .025 : note.pluck ? .004 : .012),end);
     gain.gain.setValueAtTime(0,at);
     gain.gain.linearRampToValueAtTime(peak,attackEnd);
     if(note.pluck && attackEnd<end) {
-      const sustain=Math.max(.00001,peak*.28*(note.swell ?? 1));
+      const sustain=Math.max(.00001,peak*(note.fade==='out'||note.fade==='swell' ? .015:patch?.sustain ?? .28)*(note.swell ?? 1));
       gain.gain.exponentialRampToValueAtTime(sustain,end);
     } else if(note.swell && note.swell!==1) gain.gain.linearRampToValueAtTime(peak*note.swell,end);
     gain.gain.setTargetAtTime(0, end, .018);
-    oscillator.connect(gain);
+    if(filter) oscillator.connect(filter).connect(gain);
+    else oscillator.connect(gain);
     const route = this.#routes[note.effect];
     if (pan) {
       pan.pan.value = note.pan;
@@ -210,15 +278,21 @@ export class Transport {
       gain.connect(route === this.#routes.warm ? route : this.#master);
       if(route === this.#routes.echo) gain.connect(route);
     }
+    const release=patch?.release ?? .075;
+    if(lfo) this.#nodes.add(lfo);
     this.#nodes.add(oscillator);
     oscillator.onended = () => {
       oscillator.disconnect();
       gain.disconnect();
       pan?.disconnect();
+      filter?.disconnect();
+      lfo?.disconnect();
+      depth?.disconnect();
+      if(lfo) this.#nodes.delete(lfo);
       this.#nodes.delete(oscillator);
     };
     oscillator.start(at);
-    oscillator.stop(end + .075);
+    oscillator.stop(end + release);
   }
 
   stop(offset = 0) {

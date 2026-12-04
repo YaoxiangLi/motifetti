@@ -73,3 +73,40 @@ test('Guitar Pro 7 export reopens meter, string positions, capo, tracks and titl
   }
   assert.ok(copy.measures[0].events[0].pitches[0].guitarPro.bendPoints.length>=2);
 });
+
+test('editable guitar techniques affect the timeline and survive GP7 export', async () => {
+  const {noteTechniques,eventTechniques}=await import('../src/music/model/guitar-techniques.js');
+  const {exportGuitarPro,importGuitarPro}=await import('../src/formats/guitar-pro.js');
+  const score=demoTabScore();
+  score.parts[0].guitarSound='drive';
+  const note=score.measures[0].events[0].pitches[0];
+  note.techniques={palmMute:true,bend:2,vibrato:'wide',harmonic:'artificial'};
+  const chord=score.measures[1].events[0];
+  chord.techniques={stroke:'brushDown',picking:'tremolo16',fade:'in',wah:'open'};
+  validateScore(score);
+  const timeline=compileScore(score);
+  assert.equal(timeline.notes[0].sound,'drive');
+  assert.equal(timeline.notes[0].midi,52);
+  assert.equal(timeline.notes[0].end,.288);
+  assert.equal(timeline.notes[0].bends.at(-1).value,4);
+  const group=timeline.notes.filter(event=>event.at>=2.4&&event.at<3.6);
+  assert.ok(group.length>6);
+  assert.ok(group[1].at>group[0].at);
+  const round=await importGuitarPro(await exportGuitarPro(score));
+  const effects=noteTechniques(round.measures[0].events[0].pitches[0]);
+  assert.equal(round.parts[0].program,30);
+  assert.equal(effects.bend,2);
+  assert.equal(effects.palmMute,true);
+  assert.equal(effects.harmonic,'artificial');
+  const beat=eventTechniques(round.measures[1].events[0]);
+  assert.equal(beat.stroke,'brushDown');
+  assert.equal(beat.picking,'tremolo16');
+  assert.equal(beat.fade,'in');
+  assert.equal(beat.wah,'open');
+});
+
+test('guitar technique bounds reject invalid bend values', () => {
+  const score=demoTabScore();
+  score.measures[0].events[0].pitches[0].techniques={bend:7};
+  assert.throws(()=>validateScore(score),/bend/);
+});

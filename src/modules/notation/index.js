@@ -1,3 +1,4 @@
+import {guitarFlags,guitarChoices,guitarSounds,noteTechniques,eventTechniques} from '../../music/model/guitar-techniques.js';
 import {tuningPresets, stringsOf, frettedPitch, makeFrettedPart, retunePart, assignFingerings, newTabScore, demoTabScore} from '../../music/model/fretted.js';
 import {drawTablature} from '../tab/render.js';
 import {clefAt,clefs} from '../../music/model/clefs.js';
@@ -11,6 +12,11 @@ import {drawScore} from './render.js';
 
 const durations = ['Whole', 'Half', 'Quarter', 'Eighth', 'Sixteenth', '32nd', '64th'];
 const option = (value, label) => new Option(label, value);
+const choicesMarkup=choices=>Object.entries(choices).map(([key,label])=>`<option value="${key}">${label}</option>`).join('');
+const noteChoices=['slide','vibrato','harmonic'];
+const eventChoices=['picking','stroke','fade','attack','wah'];
+const techniqueSelect=(key,label)=>`<label>${label}<select data-field="tech-${key}">${choicesMarkup(guitarChoices[key])}</select></label>`;
+
 const identity = () => crypto.randomUUID();
 
 export function mount(root,{startInTab=false}={}) {
@@ -50,6 +56,18 @@ export function mount(root,{startInTab=false}={}) {
           <button data-do="tab-part">Add instrument</button>
         </div>
       </div>
+      <details class="guitar-techniques" hidden><summary>Guitar techniques</summary>
+        <label>Part sound<select data-field="guitarSound"><option value="">Automatic</option>${choicesMarkup(guitarSounds)}</select></label>
+        <fieldset data-field="noteTechniques"><legend>Selected string</legend><div class="notation-actions">
+          ${Object.entries(guitarFlags).map(([key,[label]])=>`<label class="notation-toggle"><input type="checkbox" data-field="tech-${key}"> ${label}</label>`).join('')}
+        </div><div class="guitar-technique-grid">
+          <label>Bend (semitones)<input type="number" min="0" max="6" step=".5" data-field="tech-bend" value="0"></label>
+          ${techniqueSelect('slide','Slide')}${techniqueSelect('vibrato','Vibrato')}${techniqueSelect('harmonic','Harmonic')}
+        </div></fieldset>
+        <fieldset data-field="eventTechniques"><legend>Selected event</legend><div class="guitar-technique-grid">
+          ${techniqueSelect('picking','Tremolo picking')}${techniqueSelect('stroke','Stroke')}${techniqueSelect('fade','Volume envelope')}${techniqueSelect('attack','Attack')}${techniqueSelect('wah','Wah pedal')}
+        </div></fieldset>
+      </details>
       <div class="notation-paper"><div class="score-title"></div><div class="score-surface" tabindex="0" aria-label="Score. Use A through G to enter notes."></div><div class="score-data" hidden></div><a class="notation-credits" href="https://alphatab.net/" hidden>♪ alphaTab.net</a></div>
       <p class="notation-keys">Click a staff to place a note. A–G enters pitches, R enters a rest, Shift-click selects a range. Delete removes the selection.</p>
     </div><aside class="notation-inspector">
@@ -250,6 +268,15 @@ export function mount(root,{startInTab=false}={}) {
     field('repeatEnd').value = current().repeatEnd ?? 0;
     field('pickup').max = current().beats;
     field('pickup').value = current().pickup ? current().pickup.numerator * current().unit / current().pickup.denominator : 0;
+    const noteFX=noteTechniques(pitch());
+    const eventFX=eventTechniques(event());
+    field('noteTechniques').disabled=!pitch()?.string;
+    field('eventTechniques').disabled=!event()?.pitches.some(head=>head.string);
+    field('guitarSound').value=part().guitarSound ?? '';
+    for(const name of Object.keys(guitarFlags)) field('tech-'+name).checked=Boolean(noteFX[name]);
+    for(const name of noteChoices) field('tech-'+name).value=noteFX[name] ?? 'none';
+    for(const name of eventChoices) field('tech-'+name).value=eventFX[name] ?? 'none';
+    field('tech-bend').value=noteFX.bend ?? 0;
     field('partName').value = part().name;
     for (const name of ['clef','gain','pan','transpose']) field(name).value = part()[name];
     for (const name of ['mute','solo']) field(name).checked = part()[name];
@@ -283,6 +310,7 @@ export function mount(root,{startInTab=false}={}) {
     data.hidden = !surface.hidden;
     const inTab=view==='tab';
     tabEditor.hidden=!inTab;
+    root.querySelector('.guitar-techniques').hidden=!inTab;
     const rhythmHost=root.querySelector(inTab?'.tab-rhythm':'.score-rhythm');
     for(const name of ['value','dots']) {
       const label=field(name).closest('label');
@@ -752,6 +780,20 @@ export function mount(root,{startInTab=false}={}) {
       try { setTabFret(); } catch(error) {tellError(error);}
     }
   };
+  field('guitarSound').onchange=()=>change(()=>{
+    if(field('guitarSound').value) part().guitarSound=field('guitarSound').value;
+    else delete part().guitarSound;
+  });
+  for(const name of [...Object.keys(guitarFlags),...noteChoices,'bend']) field('tech-'+name).onchange=()=>change(()=>{
+    const head=pitch();
+    if(!head?.string) return;
+    const control=field('tech-'+name);
+    if(!control.checkValidity()) throw new Error('Enter a bend from 0 to 6 semitones in half-semitone steps.');
+    head.techniques={...head.techniques,[name]:control.type==='checkbox'?control.checked:name==='bend'?+control.value:control.value};
+  });
+  for(const name of eventChoices) field('tech-'+name).onchange=()=>change(()=>{
+    if(event()) event().techniques={...event().techniques,[name]:field('tech-'+name).value};
+  });
   field('tabPreset').onchange=()=>change(()=>{
     const preset=tuningPresets[field('tabPreset').value];
     if(!preset) return;

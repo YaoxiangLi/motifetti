@@ -92,3 +92,7 @@ Switch **View** between Tablature and Score to see the same edits. Both workspac
 ### Guitar Pro files
 
 Import GP3 through GP8 in Guitar Tabs or Sheet Music. Choose **Guitar Pro 7+ (.gp)** to download an edited score, or **Download original data** to retrieve the imported file. [Guitar Pro compatibility and verification](docs/V3.1-GUITAR-PRO.md)
+
+### Guitar techniques and sounds
+
+In **Guitar Tabs**, select an occupied fret and open **Guitar techniques**. Edit articulations for that string or change the stroke, picking, and envelope for the whole event. Choose a steel-string acoustic, clean electric, overdriven electric, or bass sound per part. [Technique and playback guide](docs/V3.2-GUITAR-TECHNIQUES.md)

@@ -34,3 +34,11 @@
 }
 .tab-rhythm {display:flex;gap:7px;align-items:end}
 .score-rhythm:empty {display:none}
+
+.guitar-techniques {border-bottom:1px solid #c4ded4;padding:10px 14px;background:#f2f8f4}
+.guitar-techniques[hidden] {display:none}
+.guitar-techniques summary {cursor:pointer;font-weight:700;color:#24554f;padding:5px 0}
+.guitar-techniques fieldset {min-width:0;border:1px solid #c4ded4;border-radius:8px;margin:8px 0 0}
+.guitar-technique-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:8px}
+.tab-technique {display:block;color:#24554f;font-size:.72rem;line-height:1.2;padding:3px 0}
+@media print { .guitar-techniques {display:none} }

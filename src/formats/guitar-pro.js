@@ -12,6 +12,12 @@ const extensionPattern=/\.(gp3|gp4|gp5|gpx|gp|gp8)$/i;
 const clefs=['percussion','tenor','alto','bass','treble'];
 const velocities=[24,32,48,64,80,96,112,124];
 const notesDynamics=['pp','pp','p','mp','mf','f','ff','ff'];
+const soundPrograms={acoustic:25,clean:27,drive:30,bass:33};
+const noteFlags={legato:'isHammerPullOrigin',palmMute:'isPalmMute',letRing:'isLetRing',dead:'isDead',ghost:'isGhost'};
+function mappedIndex(value,values) {
+  return Math.max(0,values.indexOf(value));
+}
+
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,Math.round(value)));
 const asClef=bar=>({
   'treble:1':'treble8va','treble:3':'treble8vb','bass:1':'bass8va','bass:3':'bass8vb'
@@ -19,7 +25,7 @@ const asClef=bar=>({
 
 const noteEffects=['isHammerPullOrigin','isPalmMute','isLetRing','isDead','isGhost','isStaccato',
   'harmonicType','harmonicValue','slideInType','slideOutType','vibrato','accentuated','leftHandFinger','rightHandFinger'];
-const beatEffects=['isPalmMute','isLetRing','brushType','brushDuration','fade','slap','pop','tap','vibrato','rasgueado','pickStroke'];
+const beatEffects=['isPalmMute','isLetRing','brushType','brushDuration','fade','slap','pop','tap','vibrato','rasgueado','pickStroke','wahPedal'];
 const copyFields=(source,fields)=>Object.fromEntries(fields.filter(field=>source[field]!=null).map(field=>[field,source[field]]));
 
 function originalBase64(bytes) {
@@ -119,6 +125,7 @@ export async function importGuitarPro(bytes, extension='.gp') {
               chordSymbol:beat.chord?.name ?? '',articulation:beat.fermata?'fermata':'',
               tuplet:beat.hasTuplet?{actual:beat.tupletNumerator,normal:beat.tupletDenominator}:null,
               guitarPro:copyFields(beat,beatEffects)};
+            if(beat.tremoloPicking?.marks) event.guitarPro.tremoloMarks=beat.tremoloPicking.marks;
             if(beat.whammyBarPoints?.length) event.guitarPro.whammy=beat.whammyBarPoints.map(point=>({offset:point.offset,value:point.value}));
             const length=eventDuration(event);
             let end=addTime(offset,length);
@@ -201,7 +208,7 @@ export async function exportGuitarPro(score) {
   for(const [index,group] of groups.entries()) {
     const track=new model.Track();
     track.name=group[0].name;
-    Object.assign(track.playbackInfo,{program:group[0].program ?? (group[0].fretted?24:0),
+    Object.assign(track.playbackInfo,{program:soundPrograms[group[0].guitarSound] ?? group[0].program ?? (group[0].fretted?24:0),
       volume:clamp(group[0].gain*16,0,16),balance:clamp((group[0].pan+1)*8,0,16),
       isMute:group[0].mute,isSolo:group[0].solo,primaryChannel:group[0].midiChannel ?? index%16,secondaryChannel:(index+1)%16});
     output.addTrack(track);
@@ -255,6 +262,26 @@ export async function exportGuitarPro(score) {
               Object.assign(beat,copyFields(event.guitarPro,beatEffects));
               for(const point of event.guitarPro.whammy ?? []) beat.addWhammyBarPoint(new model.BendPoint(point.offset,point.value));
             }
+            const effects=event.techniques;
+            if(effects) {
+              if(effects.stroke!=null) {
+                beat.rasgueado=effects.stroke==='rasgueado'?sdk.model.Rasgueado.AmiTriplet:0;
+                beat.brushType=mappedIndex(effects.stroke,['none','brushUp','brushDown','arpUp','arpDown']);
+                beat.brushDuration=beat.brushType>=3?240:beat.brushType?90:0;
+              }
+              if(effects.attack!=null) {
+                beat.slap=effects.attack==='slap';
+                beat.pop=effects.attack==='pop';
+                beat.tap=effects.attack==='tap';
+              }
+              if(effects.wah!=null) beat.wahPedal=mappedIndex(effects.wah,['none','open','closed']);
+              if(effects.fade!=null) beat.fade=mappedIndex(effects.fade,['none','in','out','swell']);
+            }
+            const tremolo=effects?.picking!=null ? ({tremolo8:1,tremolo16:2,tremolo32:3})[effects.picking] : event.guitarPro?.tremoloMarks;
+            if(tremolo) {
+              beat.tremoloPicking=new model.TremoloPickingEffect();
+              beat.tremoloPicking.marks=tremolo;
+            }
             voice.addBeat(beat);
             for(const head of event.pitches) {
               const note=new model.Note();
@@ -271,8 +298,21 @@ export async function exportGuitarPro(score) {
               note.isStaccato=event.articulation==='staccato';
               if(head.guitarPro) {
                 Object.assign(note,copyFields(head.guitarPro,noteEffects));
-                for(const point of head.guitarPro.bendPoints ?? []) note.addBendPoint(new model.BendPoint(point.offset,point.value));
               }
+              const edits=head.techniques;
+              let bends=head.guitarPro?.bendPoints ?? [];
+              if(edits) {
+                for(const [key,property] of Object.entries(noteFlags)) if(edits[key]!=null) note[property]=edits[key];
+                if(edits.slide!=null) note.slideOutType=mappedIndex(edits.slide,['none','shift','legato','up','down','scrapeDown','scrapeUp']);
+                if(edits.vibrato!=null) note.vibrato=mappedIndex(edits.vibrato,['none','slight','wide']);
+                if(edits.harmonic!=null) {
+                  note.harmonicType=mappedIndex(edits.harmonic,['none','natural','artificial']);
+                  if(note.harmonicType) note.harmonicValue=note.harmonicType===1?(head.fret || 12):12;
+                }
+                if(edits.bend!=null && edits.bend!==(bends.at(-1)?.value ?? 0)/2) bends=edits.bend?
+                  [{offset:0,value:0},{offset:44,value:edits.bend*2},{offset:60,value:edits.bend*2}]:[];
+              }
+              for(const point of bends) note.addBendPoint(new model.BendPoint(point.offset,point.value));
               beat.addNote(note);
             }
           }

@@ -11,3 +11,14 @@ The score foundation in `src/music/model` versions each document and represents 
 The format registry in `src/formats` detects registered importers using their file probes and lists exporters. No adapters ship in V1. Each future adapter will map between its source structure and the canonical score, returning feature-level diagnostics, source extensions and a loss report before export.
 
 Vanilla modules keep V1 free of runtime package dependencies. Vite packages local assets and the pitch worker. Playwright exercises the production application. The service worker precaches versioned build assets. The notation preview is bundled into the same offline release. The canonical score, engraving, project storage and audio timeline live in separate modules.
+
+
+## MIDI Studio
+
+The versioned sequencer project stores integer 480-PPQ ticks, separate tempo and meter maps, tracks, clips, notes and track automation. Clip notes use relative ticks so moving a clip preserves its contents. Integer ticks make editing and Standard MIDI exchange independent of display scale and playback tempo. The meter map drives the transport display. The tempo map converts ticks to and from audio time. This model holds performance data independently of the notation model and avoids interpreting performance timing as engraving semantics.
+
+The piano roll and numeric inspector edit the same clip. The workspace mounts through the existing router and shares the notation transport and revision-aware IndexedDB library, with distinct project listings. A local project export retains editing state. The dedicated sequencer adapter in `src/formats/midi-sequence.js` uses the existing vendored MIDI parser and keeps unsupported imported events as source metadata in project files.
+
+The transport uses the shared Web Audio clock and schedules browser synthesis or timestamped Web MIDI messages from one timeline. The input router handles notes and automation on the currently selected track’s channel. Input and output are chosen explicitly after browser permission, and the workspace releases handlers and stops pending notes when closed. Computer and touchscreen note entry remains available on browsers without Web MIDI.
+
+[Web MIDI specification](https://www.w3.org/TR/webmidi/)

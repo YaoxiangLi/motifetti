@@ -1,12 +1,14 @@
 # File compatibility
 
-V1 operates on live audio and local settings. The notation development preview can open and download Motifetti native score files.
+Notation and MIDI Studio use separate native project schemas. They also offer Standard MIDI File exchange.
 
 | Family and target versions | Import | Export | Level / fixtures |
 |---|---|---|---|
 | Motifetti native score (.motifetti) | Schema 2, empty schema 1 migration | Schema 2 | Acceptance-score semantic round trip |
 | MusicXML 4.0 (.musicxml, .xml, .mxl) | Partwise, timewise and MXL | Partwise and MXL | Level C, tested notation subset |
 | Standard MIDI Files 0 and 1 | PPQ performance data to notation | Types 0 and 1 with performance data | Level C, quantized notation and MIDI event tests |
+| Standard MIDI Files 0 and 1 in MIDI Studio | PPQ notes, velocities, channel programs, CC, pitch bend, tempo and meter | Formats 0 and 1 at 480 PPQ | Level C, semantic round trips and production-browser import/export |
+| Motifetti MIDI Studio project (.motifetti-midi.json) | Schema 1 | Schema 1 | Level A for project data, tested local persistence |
 | Overture 5 .ovex | Verified subset of native compressed XML | MusicXML/MIDI interchange | Level C for native read |
 | Legacy Overture .ove and .scw | Local desktop conversion to MusicXML | MusicXML interchange | Conversion verified with two upstream OVE fixtures |
 | Guitar Pro 3, 4, 5, GPX, GP 7/8 | Editable subset via alphaTab | GP7+ only | Level C, tested notation subset |
@@ -19,3 +21,6 @@ Level A requires lossless supported semantic round trips. Level B permits docume
 Before adding an adapter, gather legal fixtures, test malformed input, validate imports and exports, then compare normalized semantics after re-import. Cover tuplets, polyphony, repeats, lyrics, techniques, percussion, tempo maps and large scores. Preserve source extensions when possible and disclose losses before writing a file. Native Overture work requires verified structures and real producer files. Evaluate alphaTab and its attribution requirements before making any Guitar Pro compatibility commitment.
 
 See [interchange instructions and verification](INTERCHANGE.md).
+
+
+MIDI Studio flattens clips for both MIDI formats. Format 0 merges tracks by channel. Import rounds source PPQ positions to 480 PPQ, splits source tracks by channel, and does not support SMPTE time division. MIDI files do not store Studio clip boundaries, mixer settings, solo, mute or undo history. Unsupported incoming MIDI events such as aftertouch, SysEx and text metadata stay in native project backups and are omitted from Standard MIDI exports. The built-in instrument uses a small synthesized sound set. External MIDI devices receive the supported automation messages according to their own configuration and capabilities.

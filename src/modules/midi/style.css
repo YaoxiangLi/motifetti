@@ -1,0 +1,79 @@
+.top nav {min-width:0}
+.card.midi .art {background:#d9eff8}
+.midi-studio {--midi-ink:#422138;--midi-edge:#e5dce1;--midi-panel:#fff;display:grid;gap:16px;color:var(--midi-ink);padding-block:16px 26px}
+.midi-heading {display:flex;justify-content:space-between;align-items:end;gap:16px;padding:22px 26px;background:#e2f2f7;border:1px solid #cbdee7;border-radius:22px}
+.midi-heading h1 {font-size:clamp(2rem,6vw,3.6rem);line-height:1;letter-spacing:-.045em;margin:8px 0 10px}
+.midi-heading p {margin:0}
+.midi-transport,.midi-panel {background:var(--midi-panel);border:1px solid var(--midi-edge);border-radius:16px;padding:14px;min-width:0}
+.midi-transport,.midi-tools,.midi-actions {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.midi-loop {display:flex;align-items:end;gap:8px;min-width:0}
+.midi-loop label {max-width:105px}
+.midi-readout {display:grid;min-width:128px;padding-inline:9px;font-variant-numeric:tabular-nums}
+.midi-readout strong {font-size:1.45rem;line-height:1.15}
+.midi-readout span,.midi-section span {font-size:.86rem}
+.midi-body {display:grid;grid-template-columns:minmax(168px,210px) minmax(0,1fr);gap:14px;align-items:start}
+.midi-section {display:flex;justify-content:space-between;align-items:center;gap:8px;margin-block:0 8px}
+.midi-section h2 {margin:0;font-size:1.12rem}
+.midi-arrangement {display:grid;gap:8px}
+.midi-items {display:grid;gap:5px}
+.midi-items button {text-align:left;overflow-wrap:anywhere}
+.midi-studio :is(button,input,select):focus-visible,.midi-scroll:focus-visible,.midi-studio summary:focus-visible {outline:2px solid #0b736c;outline-offset:2px}
+.midi-studio :is(button,input,select) {font:inherit;font-size:.86rem}
+.midi-studio :is(button,input:not([type=checkbox]),select) {min-height:40px;border:1px solid #cdbfc9;border-radius:8px;padding:5px 9px;background:#fff;color:var(--midi-ink)}
+.midi-studio button {font-weight:650;cursor:pointer}
+.midi-studio button:disabled {opacity:.48;cursor:default}
+.midi-studio button:hover:not(:disabled) {background:#f5eaf1}
+.midi-studio button[aria-pressed=true] {background:#eddfeb;border-color:#855579}
+.midi-studio .midi-primary {background:#59234f;color:white;border-color:#59234f}
+.midi-studio .midi-primary:hover {background:#713c67}
+.midi-studio label {display:grid;gap:3px;font-size:.76rem;font-weight:650;min-width:0}
+.midi-studio label:has(input[type=checkbox]) {display:flex;align-items:center;gap:5px;min-height:44px}
+.midi-studio input:not([type=checkbox]),.midi-studio select {width:100%;min-width:0}
+.midi-transport input[type=number],.midi-inspector input {max-width:105px}
+.midi-tools {align-items:end;margin-block:8px}
+.midi-scroll {overflow:auto;max-height:430px;border:1px solid #d9cbd5;border-radius:10px;overscroll-behavior:contain}
+.midi-roll {display:grid;grid-template-columns:54px minmax(0,1fr);min-width:var(--roll-min,292px);position:relative}
+.midi-coordinates,.midi-ruler {position:sticky;top:0;z-index:3;background:#f2eaf1}
+.midi-coordinates {left:0;display:grid;place-items:center;font-size:.72rem;z-index:4}
+.midi-ruler {display:grid}
+.midi-studio .midi-ruler button {border:0;border-radius:0;border-left:1px solid #d4c8d2;min-height:32px;padding:0 2px;font-size:.73rem;background:transparent}
+.midi-keys {position:sticky;left:0;z-index:2;display:grid;align-content:start;background:white}
+.midi-studio .midi-keys button {border:0;border-bottom:1px solid #dcd5da;border-radius:0;min-height:24px;height:24px;padding:0 6px;font-size:.74rem;text-align:right}
+.midi-studio .midi-keys .black {background:#ebe2eb}
+.midi-grid {height:600px;position:relative;overflow:hidden;cursor:crosshair;
+  background:linear-gradient(90deg,transparent clamp(0%,var(--midi-end),100%),#e9e6e9b5 0),
+  repeating-linear-gradient(90deg,#a898a7 0 1px,transparent 1px var(--midi-beat)),
+  repeating-linear-gradient(90deg,#ded6dd 0 1px,transparent 1px max(6px,var(--midi-step))),
+  repeating-linear-gradient(0deg,#e7e0e6 0 1px,transparent 1px 24px),#fcfafc}
+.midi-notes {position:absolute;inset:0}
+.midi-studio .midi-notes button {position:absolute;margin-top:2px;min-height:20px;height:20px;min-width:3px;padding:0 3px;text-align:left;overflow:hidden;white-space:nowrap;font-size:.7rem;color:#123b38;border-radius:4px;border:1px solid #168f84;
+  background:color-mix(in srgb,#2ab5a1 calc(40% + 50% * var(--note-velocity)),#ecfaf7);touch-action:none;cursor:grab}
+.midi-studio .midi-notes button[aria-pressed=true] {background:#ffe39d;border-color:#785629;color:#463009;z-index:1}
+.midi-edge {position:absolute;right:0;top:0;bottom:0;width:min(10px,30%);background:#59234f30;cursor:ew-resize}
+.midi-cursor {z-index:2;position:absolute;top:0;bottom:0;width:2px;background:#a83b69;pointer-events:none}
+.midi-edits {padding-top:6px}
+.midi-bottom {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}
+.midi-studio summary {cursor:pointer;font-weight:670;min-height:34px;align-content:center}
+.midi-arrangement details {border-top:1px solid var(--midi-edge);padding-top:4px}
+.midi-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:8px;margin-top:8px}
+.midi-wide {grid-column:1/-1}
+.midi-fields p,.midi-status {margin:0;font-size:.88rem}
+.midi-status {min-height:1.4em}
+@media (min-width:651px) and (max-width:1000px) {.top nav {grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media (max-width:750px) {
+  .midi-body {grid-template-columns:minmax(0,1fr)}
+  .midi-arrangement {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .midi-arrangement > label,.midi-arrangement > .midi-items {grid-column:1/-1}
+  .midi-arrangement > .midi-section {grid-column:1/-1}
+  .midi-arrangement .midi-items {display:flex;flex-wrap:wrap}
+}
+@media (max-width:510px) {
+  .midi-heading {align-items:start;flex-direction:column;padding:17px}
+  .midi-panel,.midi-transport {padding:10px}
+  .midi-bottom {grid-template-columns:minmax(0,1fr)}
+  .midi-loop {flex:1 1 100%}
+  .midi-studio :is(button,input:not([type=checkbox]),select) {min-height:44px}
+  .midi-studio .midi-keys button {min-height:24px}
+  .midi-studio .midi-notes button {min-height:20px}
+  .midi-studio :is(input:not([type=checkbox]),select) {font-size:16px}
+}

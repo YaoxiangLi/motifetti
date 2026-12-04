@@ -10,7 +10,7 @@
 | V3 | Editable multi-instrument tablature synchronized with notation. | Model strings, capo and positions; evaluate alphaTab and attribution |
 | V3.1 | Version-specific Guitar Pro interchange and playback. | Compare real fixture semantics after export and re-import |
 | V3.2 | Editable guitar techniques and instrument sounds. | Validate rendered techniques and audible playback |
-| V4 | MIDI clips, piano roll, controller editing and recording. | Accurate tempo maps and hardware-independent editing |
+| V4 · current | MIDI clips, piano roll, automation, recording and SMF exchange. | Validate hardware timing and device behavior in the field |
 | V5 | Audio clips, multitrack mixing, ordered effects and audio export. | Memory limits and offline render consistency |
 | V6 | Theory, fretboard and ear/rhythm training. | Validate exercise generation and grading |
 | V7 | Analysis, transcription, recognition and optional collaboration. | Benchmark each task, preserve local-only operation |

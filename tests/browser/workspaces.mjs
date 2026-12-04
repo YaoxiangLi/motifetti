@@ -9,6 +9,7 @@ import { readFile, mkdir } from 'node:fs/promises';
 import { resolve, extname, sep, join } from 'node:path';
 import { chromium, firefox, webkit } from 'playwright';
 import { testTuner, installTestMicrophone } from './tuner.mjs';
+import { testMIDI } from './midi.mjs';
 const root = resolve('dist');
 const prefix = '/motifetti/';
 const engine = {chromium, firefox, webkit}[process.env.MOTIFETTI_BROWSER ?? 'chromium'];
@@ -362,6 +363,8 @@ try {
   await tabs.screenshot({path:join(screenshots,'guitar-tabs.png'),fullPage:true});
   await tabs.close();
   await testTuner(browser, origin + prefix);
+  await testMIDI(browser,origin+prefix,screenshots);
+  console.log('MIDI Studio editing, virtual MIDI recording/routing, file exchange, persistence and responsive layout passed.');
   console.log('Production subpath, offline tools, metronome, synthetic input and tuner permissions, notation entry and persistence, playback, print and responsive layout passed.');
 } finally {
   await browser?.close();

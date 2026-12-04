@@ -27,9 +27,9 @@ export async function projectTransaction(mode, operation) {
   });
 }
 
-export const listProjects = () => projectTransaction('readonly', (store, finish) => {
+export const listProjects = (format) => projectTransaction('readonly', (store, finish) => {
   const request = store.getAll();
-  request.onsuccess = () => finish(request.result.sort((a, b) => b.updated - a.updated));
+  request.onsuccess = () => finish(request.result.filter(record => format ? record.score.format === format : record.score.format !== 'motifetti-midi').sort((a, b) => b.updated - a.updated));
 });
 
 export const saveProject = (id, revision, score) => projectTransaction('readwrite', (store, finish, fail) => {

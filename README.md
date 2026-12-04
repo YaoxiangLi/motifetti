@@ -1,6 +1,6 @@
 # Motifetti
 
-**A little something for every musician.** Motifetti is a local-first browser music toolkit. Open the dashboard and select a practice tool. The six planned modules appear on the dashboard with their release status.
+**A little something for every musician.** Motifetti is a local-first browser music toolkit. Open the dashboard to practice, write sheet music and guitar tabs, or compose in MIDI Studio.
 
 ### Why Motifetti?
 
@@ -16,6 +16,18 @@ Together, Motifetti embodies our vision of a playful collection of tools that br
 - **Presets.** Play a demonstration preset or save your own tempo, meter, pattern and sound settings. Use the name field and Save changes to rename or update a preset. Duplicate, delete or reorder presets in the local playlist.
 - **Practice sessions.** Automator moves between start and end tempos over a duration. Warmup holds each stage for a configured number of seconds. Add an optional one- or two-bar count-in. Pause and resume from the session controls or stop from the main transport.
 - **Guitar tuner.** Start tuning and grant microphone permission. Pluck one string at a time. Read the note, frequency and cents, or follow the flat/in-tune/sharp meter. Select a string manually, tune chromatically, or choose a six-string tuning. Eleven supplied tunings and a custom note list support alternate setups. A string held within the selected tolerance for 450 ms earns a checkmark. Adjust A4 from 430 to 450 Hz, switch microphones, or play a reference tone.
+
+## MIDI Studio
+
+Open **MIDI Studio** and play the demo or start a new sequence. Add tracks and clips, then draw notes on the piano roll. Drag a note to move it, drag its right edge to resize it, or edit pitch, position, length and velocity in the inspector. Shift-click to select multiple notes. Choose a snap value, set loop boundaries, add tempo and meter changes, or process the selected notes with quantization, transposition, velocity scaling, humanization, an arpeggio or chord generation.
+
+Use the on-screen piano or the keyboard row **A W S E D F T G Y H U J** on any supported browser. To use an external keyboard or instrument, open **MIDI devices & recording**, connect devices and choose an input or output. Select real-time recording for held note lengths and controller capture, or step entry to advance one grid division per note. Input follows the active track’s channel. The MIDI automation panel edits control changes, pitch bends and program changes.
+
+Save locally or export a versioned project for backup. MIDI Formats 0 and 1 are available for exchange. Project files preserve clip boundaries and mixer settings. Mobile users can scroll the piano roll independently, and all note edits are also available through the inspector.
+
+![MIDI Studio desktop workspace](docs/screenshots/midi-studio.webp)
+
+[MIDI Studio on a phone](docs/screenshots/midi-studio-phone.webp)
 
 ## Run locally
 
@@ -44,7 +56,7 @@ The production site is in `dist/`. The browser suite serves it at `/motifetti/` 
 
 Publish a release manually from a dedicated `gh-pages` branch. Copy the **contents** of `dist/`, including the hidden `.nojekyll` file, into the root of that branch and commit them. Select **Settings → Pages → Deploy from a branch → gh-pages → /(root)** and save. Keep development on your usual branch. Publish updates by committing a fresh copy of the release files to the Pages branch.
 
-Open the HTTPS address shown in Pages settings. Check that its metronome starts, the tuner requests microphone permission after tapping Start tuning, and direct links ending in `#tuner` or `#metronome` survive a reload.
+Open the HTTPS address shown in Pages settings. Check that its metronome starts, the tuner requests microphone permission after tapping Start tuning, and direct links ending in `#tuner`, `#metronome` or `#midi` survive a reload.
 
 ## Privacy and offline use
 
@@ -58,6 +70,7 @@ Microphone analysis, synthesized audio and preset storage stay on the device. Mo
 | `src/core/audio.js` | Gesture-unlocked shared audio context |
 | `src/modules/metronome` | Transport, synthesis, rhythm, presets and practice |
 | `src/modules/tuner` | Capture, pitch worker, tuning calculations and display |
+| `src/modules/midi` | Clip editing, recording, automation and MIDI playback |
 | `src/music/model`, `src/formats` | Versioned score foundation and adapter discovery |
 | `tests` | Local unit and browser checks |
 

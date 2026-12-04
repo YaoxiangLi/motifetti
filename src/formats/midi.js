@@ -54,7 +54,7 @@ export function writeSMF(score, format=1) {
         const delay=Math.round((event.offsetMs ?? 0) * (measure.tempo ?? score.bpm)*divisions/60000);
         positions.set(event.voice,to);
         for(const pitch of event.pitches) {
-          const noteNumber=boundedMidi(event.drum ?? midiPitch(pitch)+part.transpose);
+          const noteNumber=boundedMidi(pitch.drum ?? event.drum ?? midiPitch(pitch)+part.transpose);
           const start=continuation.get(pitch.id);
           const attack=Math.max(0,from+(start||pitch.tie?0:delay));
           if(!start) events.push({type:'noteOn',channel,noteNumber,tick:attack,velocity:event.velocity});

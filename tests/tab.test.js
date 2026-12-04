@@ -49,3 +49,27 @@ test('fingering finds separate strings for overlapping playable pitches', () => 
   assert.equal(new Set(chord.pitches.map(head=>head.string)).size,6);
   validateScore(score);
 });
+
+test('Guitar Pro 7 export reopens meter, string positions, capo, tracks and title', async () => {
+  const {exportGuitarPro,importGuitarPro,originalGuitarPro}=await import('../src/formats/guitar-pro.js');
+  const score=demoTabScore();
+  const guitar=score.parts[0];
+  const bass=makeFrettedPart('bass5');
+  score.parts.push(bass);
+  retunePart(score,guitar,guitar.tuning,2,true);
+  const first=score.measures[0].events[0];
+  first.pitches[0].guitarPro={bendPoints:[{offset:0,value:0},{offset:60,value:4}]};
+  const bytes=await exportGuitarPro(score);
+  const copy=await importGuitarPro(bytes);
+  assert.equal(copy.metadata.title,score.metadata.title);
+  assert.equal(copy.bpm,100);
+  assert.equal(copy.parts.length,2);
+  assert.equal(copy.parts[0].capo,2);
+  assert.deepEqual(copy.parts[1].tuning,tuningPresets.bass5.pitches);
+  assert.deepEqual(originalGuitarPro(copy).body,bytes);
+  for(const [index,measure] of copy.measures.entries()) {
+    const summary=measure=>measure.events.map(event=>[event.value,event.pitches.map(head=>[head.string,head.fret,midiPitch(head)])]);
+    assert.deepEqual(summary(measure),summary(score.measures[index]));
+  }
+  assert.ok(copy.measures[0].events[0].pitches[0].guitarPro.bendPoints.length>=2);
+});

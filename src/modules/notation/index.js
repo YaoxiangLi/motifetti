@@ -22,7 +22,7 @@ export function mount(root,{startInTab=false}={}) {
       <button data-do="import">Import score</button>
       <label>Download format<select data-field="exportFormat">${Array.from(exporting,([value,format])=>`<option value="${value}">${format.label}</option>`).join('')}</select></label>
       <button data-do="export">Download</button><button data-do="original">Download original data</button><button data-do="delete-project">Delete saved score</button>
-      <input type="file" accept=".motifetti,.json,.xml,.musicxml,.mxl,.mid,.midi,.ove,.ovex,.scw" data-field="file" hidden><output role="status"></output></div>
+      <input type="file" accept=".motifetti,.json,.xml,.musicxml,.mxl,.mid,.midi,.ove,.ovex,.scw,.gp,.gp3,.gp4,.gp5,.gpx,.gp8" data-field="file" hidden><output role="status"></output></div>
     <div class="notation-layout"><div class="notation-main">
       <div class="notation-transport"><button data-do="play" class="primary">Play</button><button data-do="stop">Stop</button>
         <label>Tempo<input data-field="bpm" type="number" min="20" max="300"></label>
@@ -50,7 +50,7 @@ export function mount(root,{startInTab=false}={}) {
           <button data-do="tab-part">Add instrument</button>
         </div>
       </div>
-      <div class="notation-paper"><div class="score-title"></div><div class="score-surface" tabindex="0" aria-label="Score. Use A through G to enter notes."></div><div class="score-data" hidden></div></div>
+      <div class="notation-paper"><div class="score-title"></div><div class="score-surface" tabindex="0" aria-label="Score. Use A through G to enter notes."></div><div class="score-data" hidden></div><a class="notation-credits" href="https://alphatab.net/" hidden>♪ alphaTab.net</a></div>
       <p class="notation-keys">Click a staff to place a note. A–G enters pitches, R enters a rest, Shift-click selects a range. Delete removes the selection.</p>
     </div><aside class="notation-inspector">
       <label>Score title<input data-field="title" maxlength="120"></label>
@@ -195,6 +195,13 @@ export function mount(root,{startInTab=false}={}) {
     score = structuredClone(record.score);
     project = {id:record.id,revision:record.revision};
     partId = score.parts[0].id;
+    if(score.sourceExtensions?.format==='guitar-pro') {
+      const guitar=score.parts.find(part=>part.fretted&&part.tuning?.length);
+      if(guitar) {
+        partId=guitar.id;
+        field('view').value='tab';
+      }
+    }
     selection = {measure:score.measures[0].id};
     past = [];
     future = [];
@@ -259,6 +266,7 @@ export function mount(root,{startInTab=false}={}) {
     field('string').value = pitch()?.string ?? 0;
     if (pitch()) for (const name of ['step','octave','alter']) field(name).value = pitch()[name];
     field('seek').max = compileScore(score).length;
+    root.querySelector('.notation-credits').hidden=score.sourceExtensions?.format!=='guitar-pro';
     button('original').hidden = !score.sourceExtensions?.original;
     button('undo').disabled = !past.length;
     button('redo').disabled = !future.length;
@@ -379,10 +387,10 @@ export function mount(root,{startInTab=false}={}) {
       }
     } finally { busy = false; }
   }
-  function download() {
+  async function download() {
     const format=exporting.get(field('exportFormat').value);
     if(format.warning && !window.confirm(format.warning+' Continue?')) return;
-    downloadBlob(format.adapter.export(score),format.extension ?? format.adapter.extension);
+    downloadBlob(await format.adapter.export(score),format.extension ?? format.adapter.extension);
   }
   function downloadBlob(file,extension) {
     const url = URL.createObjectURL(file);

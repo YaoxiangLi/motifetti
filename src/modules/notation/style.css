@@ -79,3 +79,5 @@
 @media print {
   .score-system.page-break { break-before:page; }
 }
+.notation-credits {display:block;width:fit-content;color:#59234f;font-size:.78rem;margin:8px 0 0 auto}
+.notation-credits[hidden] {display:none}

@@ -9,7 +9,7 @@ V1 operates on live audio and local settings. The notation development preview c
 | Standard MIDI Files 0 and 1 | PPQ performance data to notation | Types 0 and 1 with performance data | Level C, quantized notation and MIDI event tests |
 | Overture 5 .ovex | Verified subset of native compressed XML | MusicXML/MIDI interchange | Level C for native read |
 | Legacy Overture .ove and .scw | Local desktop conversion to MusicXML | MusicXML interchange | Conversion verified with two upstream OVE fixtures |
-| Guitar Pro 3, 4, 5, GPX, GP 7/8 | Planned | Research per generation | Unrated |
+| Guitar Pro 3, 4, 5, GPX, GP 7/8 | Editable subset via alphaTab | GP7+ only | Level C, tested notation subset |
 | ASCII tab, PowerTab, TablEdit | Research | Research | Unrated |
 | PDF, SVG, PNG | Outside V1 | Planned engraving output | Unrated |
 | WAV, MP3 | Outside V1 | Planned playback render | Unrated |

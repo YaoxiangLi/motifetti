@@ -52,11 +52,14 @@ export function compileScore(score) {
         tied.delete(pitch.id);
         if (note) note.end = end;
         else {
-          const gate = (event.gate ?? 100)/100 * (event.articulation==='staccato' ? .55 : event.articulation==='fermata' ? 1.5 : 1);
+          const palmMute=pitch.guitarPro?.isPalmMute || event.guitarPro?.isPalmMute;
+          const gate = (event.gate ?? 100)/100 * (palmMute ? .48 : 1) * (event.articulation==='staccato' ? .55 : event.articulation==='fermata' ? 1.5 : 1);
           const groupGain = score.mix?.groupGain?.[part.group] ?? 1;
           const attack = pitch.tie ? at : Math.max(0,at+(event.offsetMs ?? 0)/1000);
           note = {at:attack, end:attack+(end-at)*(pitch.tie?1:gate), midi:midiPitch(pitch)+part.transpose,
-            gain:part.gain*groupGain*velocity, pan:part.pan, effect:part.effect, drum:event.drum, swell,
+            gain:part.gain*groupGain*velocity*(pitch.guitarPro?.isGhost ? .55 : 1), pan:part.pan,
+            effect:part.effect, drum:pitch.drum ?? event.drum, swell,
+            bends:pitch.guitarPro?.bendPoints, program:part.program,
             pluck:part.fretted || pitch.string!=null};
           if(event.ornament==='trill' && !pitch.tie && !event.drum) {
             const count = Math.max(2,Math.min(8,Math.floor((note.end-at)/.075)));
@@ -172,11 +175,21 @@ export class Transport {
     const oscillator = context.createOscillator();
     const gain = context.createGain();
     const pan = context.createStereoPanner?.();
-    oscillator.type = note.drum === 36 ? 'sine' : note.drum ? 'square' : 'triangle';
+    oscillator.type = note.drum === 36 ? 'sine' : note.drum ? 'square' :
+      note.program>=29 && note.program<=31?'sawtooth':'triangle';
     oscillator.frequency.value = note.drum === 36 ? 125 : note.drum ? 350 + note.drum*32 : 440 * 2 ** ((note.midi - 69) / 12);
     if(note.drum) {
       end=Math.min(end,at+(note.drum===36?.15:.065));
       oscillator.frequency.exponentialRampToValueAtTime(oscillator.frequency.value*.36,end);
+    }
+    if(!note.drum && note.bends?.length) {
+      const frequency=oscillator.frequency.value;
+      oscillator.frequency.setValueAtTime(frequency,at);
+      for(const point of note.bends) {
+        const ratio=Math.max(0,Math.min(1,point.offset/60));
+        const target=frequency*2**(Math.max(-48,Math.min(48,point.value))/24);
+        oscillator.frequency.linearRampToValueAtTime(target,at+(end-at)*ratio);
+      }
     }
     const peak=note.gain*.11;
     const attackEnd=Math.min(at+(note.pluck ? .004 : .012),end);

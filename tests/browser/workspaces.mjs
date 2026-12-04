@@ -15,6 +15,7 @@ const engine = {chromium, firefox, webkit}[process.env.MOTIFETTI_BROWSER ?? 'chr
 const types = {
   '.html': 'text/html',
   '.js': 'text/javascript',
+  '.mjs': 'text/javascript',
   '.css': 'text/css',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
@@ -339,6 +340,16 @@ try {
   await tabs.setViewportSize({width:390,height:844});
   await tabs.locator('[data-field=view]').selectOption('tab');
   assert.ok(await tabs.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await tabs.locator('[data-field=exportFormat]').selectOption('guitar-pro');
+  tabs.once('dialog',dialog=>dialog.accept());
+  const gpDownload=tabs.waitForEvent('download');
+  await tabs.getByRole('button',{name:'Download',exact:true}).click();
+  const gpFile=await gpDownload;
+  assert.ok(gpFile.suggestedFilename().endsWith('.gp'));
+  const gpBytes=await readFile(await gpFile.path());
+  await tabs.locator('[data-field=file]').setInputFiles({name:'roundtrip.gp',mimeType:'application/octet-stream',buffer:gpBytes});
+  await tabs.getByText('♪ alphaTab.net',{exact:true}).waitFor();
+  await tabs.getByRole('button',{name:'Event 1, string 6, fret 3',exact:true}).waitFor();
   await tabs.screenshot({path:join(screenshots,'guitar-tabs.png'),fullPage:true});
   await tabs.close();
   await testTuner(browser, origin + prefix);

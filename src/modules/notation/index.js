@@ -5,7 +5,7 @@ import {clefAt,clefs} from '../../music/model/clefs.js';
 import {fretFor, guitarTuning, mixerGroups, percussion} from '../../music/model/instruments.js';
 import {editableScore, demoScore, duration, noteValues, makeMeasure, makePart, validateScore, cleanTies,
   nextEvent, pitchLabel, pitchAt, midiPitch, staffPitch} from '../../music/model/score.js';
-import {listProjects, saveProject, deleteProject} from './storage.js';
+import {listProjects, getScoreProject, saveProject, deleteProject} from './storage.js';
 import {exporting, openScoreFile, originalScoreFile} from '../../formats/interchange.js';
 import {lilyPondSource,parseLilyPond} from '../../formats/lilypond/index.js';
 import {compileScore, Transport} from './playback.js';
@@ -19,6 +19,11 @@ const eventChoices=['picking','stroke','fade','attack','wah'];
 const techniqueSelect=(key,label)=>`<label>${label}<select data-field="tech-${key}">${choicesMarkup(guitarChoices[key])}</select></label>`;
 
 const identity = () => crypto.randomUUID();
+const tabExampleKey='motifetti.tab.example';
+function savedTabExample() {
+  try {return localStorage.getItem(tabExampleKey);}
+  catch {return null;}
+}
 
 export function mount(root,{startInTab=false}={}) {
   root.innerHTML = `<section class="notation">
@@ -28,6 +33,7 @@ export function mount(root,{startInTab=false}={}) {
       <button data-do="open">Open</button><button data-do="save">Save</button><button data-do="duplicate">Save a copy</button>
       <button data-do="import">Import score</button>
       <button data-do="lily-open">Edit LilyPond</button>
+      ${startInTab?'<button data-do="set-example">Use current score as example</button><button data-do="reset-example" hidden>Restore built-in example</button>':''}
       <label>Download format<select data-field="exportFormat">${Array.from(exporting,([value,format])=>`<option value="${value}">${format.label}</option>`).join('')}</select></label>
       <button data-do="export">Download</button><button data-do="original">Download original data</button><button data-do="delete-project">Delete saved score</button>
       <input type="file" accept=".ly,.motifetti,.json,.xml,.musicxml,.mxl,.mid,.midi,.ove,.ovex,.scw,.gp,.gp3,.gp4,.gp5,.gpx,.gp8" data-field="file" hidden><output role="status"></output></div>
@@ -278,6 +284,9 @@ export function mount(root,{startInTab=false}={}) {
     status('Unsaved changes');
     queueSave();
   }
+  function acceptReplacement() {
+    return (!dirty&&!lilyDraft()) || window.confirm('Replace the open score and discard its unsaved changes?');
+  }
   function showRecord(record) {
     clearTimeout(saveTimer);
     stop();
@@ -301,7 +310,7 @@ export function mount(root,{startInTab=false}={}) {
     status(dirty ? 'Unsaved score' : 'Saved on this device');
   }
   function replace(next) {
-    if ((dirty||lilyDraft()) && !window.confirm('Replace the open score and discard its unsaved changes?')) return;
+    if (!acceptReplacement()) return;
     showRecord({score:next,id:identity(),revision:0});
     return true;
   }
@@ -484,6 +493,7 @@ export function mount(root,{startInTab=false}={}) {
     const value = field('library').value;
     field('library').replaceChildren(option('','Choose a score'),...records.map(record=>option(record.id,record.score.metadata.title || 'Untitled score')));
     field('library').value = records.some(item=>item.id===project.id) ? project.id : value;
+    if(startInTab) button('reset-example').hidden=!savedTabExample();
   }
   async function save(copy,includeDraft=false) {
     if (busy) return;
@@ -696,7 +706,26 @@ export function mount(root,{startInTab=false}={}) {
       selection={measure:current().id,event:entries.at(-1).id,pitch:entries.at(-1).pitches[0]?.id};
     }),
     new:()=>replace(blankScore()),
-    demo:()=>replace(exampleScore()),
+    demo:async()=>{
+      const id=startInTab&&savedTabExample();
+      const record=id?await getScoreProject(id):null;
+      if(abort.signal.aborted) return;
+      if(record) {
+        if(acceptReplacement()) showRecord(record);
+      } else replace(exampleScore());
+    },
+    'set-example':async()=>{
+      if(dirty||lilyDraft()||!project.revision) await save(false,true);
+      if(!project.revision||dirty||lilyDraft()||abort.signal.aborted) return;
+      localStorage.setItem(tabExampleKey,project.id);
+      button('reset-example').hidden=false;
+      status('Open example will load '+(score.metadata.title||'this score')+' on this device.');
+    },
+    'reset-example':()=>{
+      localStorage.removeItem(tabExampleKey);
+      button('reset-example').hidden=true;
+      status('Built-in guitar example restored.');
+    },
     undo:()=>history(past,future),
     redo:()=>history(future,past),
     note:()=>add(readPitch()),
@@ -816,6 +845,7 @@ export function mount(root,{startInTab=false}={}) {
     'delete-project':async()=>{
       if(!project.revision || !window.confirm('Delete this score from the local library?')) return;
       await deleteProject(project.id,project.revision);
+      if(savedTabExample()===project.id) localStorage.removeItem(tabExampleKey);
       project={id:identity(),revision:0};
       dirty=true;
       status('Deleted from library. The open score is still available.');
@@ -1026,7 +1056,7 @@ export function mount(root,{startInTab=false}={}) {
       const loaded=await openScoreFile(file);
       if(abort.signal.aborted) return;
       if(replace(loaded)) {
-        if(loaded.sourceExtensions?.format==='lilypond') {
+        if(/\.ly$/i.test(file.name)&&loaded.sourceExtensions?.format==='lilypond') {
           lilyEditor.open=true;
           loadLilySource();
           field('exportFormat').value='lilypond';

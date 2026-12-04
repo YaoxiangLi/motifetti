@@ -32,6 +32,11 @@ export const listProjects = (format) => projectTransaction('readonly', (store, f
   request.onsuccess = () => finish(request.result.filter(record => format ? record.score.format === format : record.score.format !== 'motifetti-midi').sort((a, b) => b.updated - a.updated));
 });
 
+export const getScoreProject = id => projectTransaction('readonly', (store, finish) => {
+  const request = store.get(id);
+  request.onsuccess = () => finish(request.result?.score?.schemaVersion ? request.result : undefined);
+});
+
 export const saveProject = (id, revision, score) => projectTransaction('readwrite', (store, finish, fail) => {
   const request = store.get(id);
   request.onsuccess = () => {

@@ -444,6 +444,16 @@ try {
   await guitarDesk.getByRole('button',{name:'Edit tools',exact:true}).click();
   await guitarDesk.getByRole('button',{name:'Inspector',exact:true,expanded:false}).waitFor();
   await guitarDesk.screenshot({path:join(screenshots,'guitar-workspace-phone.png'),fullPage:true});
+  await guitarDesk.getByText('File & library',{exact:true}).click();
+  await guitarDesk.getByRole('button',{name:'Use current score as example',exact:true}).click();
+  await guitarDesk.getByText('Open example will load Open strings on this device.',{exact:true}).waitFor();
+  await guitarDesk.reload();
+  await guitarDesk.getByRole('button',{name:'Open example',exact:true}).click();
+  await guitarDesk.getByText('Saved on this device',{exact:true}).waitFor();
+  assert.equal(await guitarDesk.locator('.score-title').textContent(),'Open strings');
+  await guitarDesk.getByText('File & library',{exact:true}).click();
+  await guitarDesk.getByRole('button',{name:'Restore built-in example',exact:true}).click();
+  await guitarDesk.getByText('Built-in guitar example restored.',{exact:true}).waitFor();
   await guitarDesk.close();
   console.log('Guitar workspace arrangement, mixer, combined view and responsive panels passed.');
   await testTuner(browser, origin + prefix);

@@ -1,9 +1,10 @@
+import {repertoirePicker} from '../../components/repertoire.js';
 import {effects} from './effects.js';
 const num=(name,label,min,max,value,step=1)=>`<label>${label}<input name="${name}" type="number" min="${min}" max="${max}" step="${step}" value="${value}"></label>`;
 export const markup=`
 <section class="midi-studio">
   <div class="midi-heading"><div><h1>Motifetti Studio</h1></div>
-  <div class="midi-actions"><button type="button" data-act="demo">Open demo</button><button type="button" data-act="new">New project</button></div></div>
+  <div class="midi-actions">${repertoirePicker}<button type="button" data-act="demo">Open demo</button><button type="button" data-act="new">New project</button></div></div>
   <div class="midi-transport">
     <div class="midi-actions"><button type="button" class="midi-primary" data-act="play">▶ Play</button><button type="button" data-act="stop">■ Stop</button><button type="button" data-act="record" aria-pressed="false">● Record</button></div>
     <div class="midi-readout"><strong data-value="position">1 · 1</strong><span data-value="timing">120 BPM · 4/4</span></div>

@@ -1,3 +1,4 @@
+import {repertoireProject} from './repertoire.js';
 import {loadInstruments,instrumentVoice} from './instruments.js';
 import {effects} from './effects.js';
 import {encodeWave} from '../../core/wave.js';
@@ -766,6 +767,15 @@ export function mount(root) {
 
   listen(studio,'change',async event=>{
     const name=event.target.name;
+    if(name==='repertoire') {
+      const id=event.target.value;
+      event.target.value='';
+      if(id&&!recordMode&&allowReplace()) {
+        replace(repertoireProject(id));
+        status(id==='mountains'?'Four beats of guitar intro. Sing on bar 2 and repeat on bar 10.':'Mute the Melody guide track to sing with guitar alone.');
+      }
+      return;
+    }
     if(name==='instrument') {
       if(recordMode||!field(name).selectedOptions.length) return;
       remember();

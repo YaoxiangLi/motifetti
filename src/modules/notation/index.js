@@ -1,3 +1,5 @@
+import {repertoireScore} from '../../music/repertoire/library.js';
+import {repertoirePicker} from '../../components/repertoire.js';
 import {setupSheetWorkspace} from './sheet-workspace.js';
 import {guitarFlags,guitarChoices,guitarSounds,noteTechniques,eventTechniques} from '../../music/model/guitar-techniques.js';
 import {tuningPresets, stringsOf, frettedPitch, makeFrettedPart, retunePart, assignFingerings, newTabScore, fingerstyleStudy} from '../../music/model/fretted.js';
@@ -30,7 +32,7 @@ export function mount(root,{startInTab=false}={}) {
 
   root.innerHTML = `<section class="notation">
     <header class="notation-title"><div><h1>${startInTab?'Guitar Tabs':'Sheet Music'}</h1><p>${startInTab?'Write guitar and bass parts by string and fret.':'Compose, play and print your score.'}</p></div>
-      <div class="notation-actions"><button data-do="new">New</button><button data-do="demo">Open example</button><button data-do="print">Print</button></div></header>
+      <div class="notation-actions">${repertoirePicker}<button data-do="new">New</button><button data-do="demo">Open example</button><button data-do="print">Print</button></div></header>
     <div class="notation-library"><label>Saved scores<select data-field="library"><option value="">Choose a score</option></select></label>
       <button data-do="open">Open</button><button data-do="save">Save</button><button data-do="duplicate">Save a copy</button>
       <button data-do="import">Import score</button>
@@ -1147,6 +1149,11 @@ export function mount(root,{startInTab=false}={}) {
   field('master').oninput=()=>{transport.volume=+field('master').value;engraving?.volume(+field('master').value);};
   field('seek').oninput=()=>stop(+field('seek').value);
   field('title').onchange=()=>change(()=>{score.metadata.title=field('title').value.trim();});
+  field('repertoire').onchange=event=>{
+    const id=event.target.value;
+    event.target.value='';
+    if(id) replace(repertoireScore(id));
+  };
   field('bpm').onchange=()=>change(()=>{score.bpm=+field('bpm').value;});
   field('key').onchange=()=>change(()=>{
     if(field('localKey').checked) current().key=+field('key').value;

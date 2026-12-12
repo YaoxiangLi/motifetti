@@ -23,6 +23,15 @@ Open **Sheet Music → Edit LilyPond** to write source, or choose **Import score
 
 Visual edits regenerate LilyPond from the supported score data. Motifetti keeps the exact applied text, including comments and user-defined music variables, until the visual score changes. Unsupported commands show a diagnostic, and the editor keeps the last valid score. See the [compatibility matrix](docs/FORMAT_COMPATIBILITY.md) for the supported subset and [LilyPond’s note entry reference](https://lilypond.org/doc/v2.24/Documentation/notation/writing-pitches) for syntax.
 
+## Built-in music
+
+Choose **♫ Built-in music…** in Guitar Tabs, Sheet Music, or Motifetti Studio. Each selection opens an editable copy. Save it locally to keep your arrangement.
+
+- **I Love the Mountains** is a sing-along backing in C at 104 BPM. Press Play and listen for four beats of guitar. Start singing on bar 2, repeat on bar 10, and finish on bar 18. Studio gives the guitar, upright bass, and shaker independent mixer controls. The score and tab show the guitar accompaniment and chord changes.
+- **Twinkle, Twinkle, Little Star** and **Frère Jacques** include a playable guitar melody and a separate fingerpicked accompaniment. In Studio, mute **Melody guide** when the singers are ready to carry the tune.
+
+The guitar parts, bass line, and percussion were arranged for Motifetti. The camp song uses the C–Am–Dm–G7 changes printed in the [camp songbook](https://www.churchofjesuschrist.org/music/bc/music/pdf/camp-songs/I-Love-the-Mountains.pdf). All three arrangements are bundled with the app for offline use.
+
 ## Motifetti Studio
 
 Open **Motifetti Studio** to arrange audio and MIDI on one timeline. Start with the eight-bar *Night train* session or create a project. Drag a region to move it, or select it to edit its start beat. **Record audio** captures a microphone take alongside a non-looping arrangement. **Finish take** adds its waveform to the timeline. Audio regions support trimming, splitting, fades, normalization, mute, solo, volume, pan and ordered effects. **Export WAV** renders a stereo mix. Local project saves include audio sources.

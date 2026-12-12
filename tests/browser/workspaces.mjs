@@ -494,6 +494,24 @@ try {
   await guitarDesk.getByText('Built-in guitar example restored.',{exact:true}).waitFor();
   await guitarDesk.close();
   console.log('Guitar workspace arrangement, mixer, combined view and responsive panels passed.');
+  const music=await browser.newPage();
+  music.on('dialog',dialog=>dialog.accept());
+  for(const [route,width] of [['tab',390],['notation',820],['studio',1360]]) {
+    await music.setViewportSize({width,height:900});
+    await music.goto(origin+prefix+'#'+route);
+    const picker=music.getByRole('combobox',{name:'Open built-in music'});
+    for(const [id,title] of [['mountains','I Love the Mountains'],['twinkle','Twinkle, Twinkle, Little Star'],['brother','Frère Jacques']]) {
+      await picker.selectOption(id);
+      if(route==='studio') assert.equal(await music.locator('input[name=title]').inputValue(),title);
+      else {
+        assert.equal(await music.locator('.score-title').textContent(),title);
+        await music.locator('.tab-engraving svg').first().waitFor();
+      }
+      assert.ok(await music.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    }
+  }
+  await music.close();
+  console.log('All built-in arrangements opened in Guitar Tabs, Sheet Music and Studio.');
   await testTuner(browser, origin + prefix);
   await testStudioAudio(browser,origin+prefix);
   await testMIDI(browser,origin+prefix,screenshots);

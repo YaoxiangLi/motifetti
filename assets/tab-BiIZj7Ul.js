@@ -1,1 +1,0 @@
-import{mount as e}from"./notation-CjmaY3IA.js";function t(t){return e(t,{startInTab:!0})}export{t as mount};

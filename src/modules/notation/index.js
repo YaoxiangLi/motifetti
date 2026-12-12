@@ -291,7 +291,6 @@ export function mount(root,{startInTab=false}={}) {
     field('voice').value = state.voice;
   }
   function change(edit,{fromLily=false,fretChange}={}) {
-    if (busy) return;
     const previous = snapshot();
     try {
       edit();
@@ -579,17 +578,27 @@ export function mount(root,{startInTab=false}={}) {
     if(includeDraft&&lilyDraft()&&!applyLily()) return;
     clearTimeout(saveTimer);
     busy = true;
+    const revision=engravingRevision;
+    let committed=false;
     if(!abort.signal.aborted) status('Saving…');
     try {
       const next = copy ? {id:identity(),revision:0} : project;
       const result = await saveProject(next.id,next.revision,structuredClone(score));
       project = {id:result.id, revision:result.revision};
-      dirty = false;
+      committed=true;
+      dirty=revision!==engravingRevision;
       if(!abort.signal.aborted) {
-        status('Saved on this device');
+        if(!dirty) status('Saved on this device');
         await library();
       }
-    } finally { busy = false; }
+    } finally {
+      busy=false;
+      // A fret or duration can change while IndexedDB commits the previous snapshot.
+      if(committed && dirty) {
+        if(abort.signal.aborted) await save(false);
+        else queueSave();
+      }
+    }
   }
   async function download() {
     const format=exporting.get(field('exportFormat').value);
@@ -1149,7 +1158,12 @@ export function mount(root,{startInTab=false}={}) {
   field('master').oninput=()=>{transport.volume=+field('master').value;engraving?.volume(+field('master').value);};
   field('seek').oninput=()=>stop(+field('seek').value);
   field('title').onchange=()=>change(()=>{score.metadata.title=field('title').value.trim();});
-  attachRepertoire(root,id=>{if(!busy) replace(repertoireScore(id));},abort.signal);
+  attachRepertoire(root,id=>{
+    if(busy || !acceptReplacement()) return;
+    const next=repertoireScore(id);
+    field('singlePart').checked=false;
+    showRecord({score:next,id:identity(),revision:0});
+  },abort.signal);
   field('bpm').onchange=()=>change(()=>{score.bpm=+field('bpm').value;});
   field('key').onchange=()=>change(()=>{
     if(field('localKey').checked) current().key=+field('key').value;

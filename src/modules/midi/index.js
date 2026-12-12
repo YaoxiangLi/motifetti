@@ -1,3 +1,4 @@
+import {repertoire} from '../../music/repertoire/library.js';
 import {attachRepertoire} from '../../components/repertoire.js';
 import {repertoireProject} from './repertoire.js';
 import {loadInstruments,instrumentVoice} from './instruments.js';
@@ -173,6 +174,21 @@ export function mount(root) {
       automation.add(new Option(formatBeat(event.tick)+' · '+name,index));
     }
     if(p.controls[Number(active)]) automation.value=active;
+    const cues=studio.querySelector('.studio-cues');
+    const sections=song.tracks.flatMap(track=>track.clips.filter(c=>c.section===true));
+    cues.replaceChildren();
+    for(const section of sections.sort((a,b)=>a.start-b.start)) {
+      const jump=document.createElement('button');
+      jump.type='button';
+      jump.textContent=section.name;
+      jump.title='Jump to beat '+formatBeat(section.start);
+      jump.onclick=()=>{
+        if(recordMode || capture || pendingMic) return;
+        field('loop').checked=false;
+        seek(section.start);
+      };
+      cues.append(jump);
+    }
     drawArrangement(studio.querySelector('.studio-timeline'),song,regionID??clipID,(track,entry)=>{
       if(recordMode||capture) return;
       if(track) {regionID=null;partID=track.id;chooseClip(entry);}
@@ -884,8 +900,10 @@ export function mount(root) {
       return;
     }
     if(!allowReplace()) return;
+    field('loop').checked=false;
+    field('loopStart').value=1;
     replace(repertoireProject(id));
-    status(id==='mountains'?'Four beats of guitar intro. Sing on bar 2 and repeat on bar 10.':'Mute the Melody guide track to sing with guitar alone.');
+    status(id==='mountains'?'Four beats of guitar intro. Sing on bars 2, 10 and 18.':'Sing after two bars. Mute Melody guide for backing only.');
   }
   attachRepertoire(root,openArrangement,signal);
   field('loopEnd').value=formatBeat(ticksLength(song));
@@ -897,7 +915,8 @@ export function mount(root) {
   }).catch(e=>{if(!signal.aborted)status(e.message);});
   draw();
   const routeParams=new URLSearchParams(location.hash.split('?')[1]);
-  if(routeParams.get('piece')==='mountains') openArrangement('mountains');
+  const pieceID=routeParams.get('piece');
+  if(repertoire.some(piece=>piece.id===pieceID)) openArrangement(pieceID);
   const projectID=routeParams.get('project');
   library().then(()=>{
     const requested=records.find(record=>record.id===projectID);

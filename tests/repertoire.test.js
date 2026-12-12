@@ -2,11 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {repertoire,repertoireScore} from '../src/music/repertoire/library.js';
 import {repertoireProject} from '../src/modules/midi/repertoire.js';
-import {midiPitch} from '../src/music/model/score.js';
-import {PPQ} from '../src/modules/midi/model.js';
+import {eventDuration,timeNumber,midiPitch} from '../src/music/model/score.js';
+import {compileSequence} from '../src/modules/midi/playback.js';
+import {PPQ,clock,ticksLength} from '../src/modules/midi/model.js';
 
-for(const {id,title,bpm} of repertoire) test(title+' agrees across staff, tablature and Studio',()=>{
+for(const {id,title,bpm,seconds,verses} of repertoire) test(title+' agrees across staff, tablature and Studio',()=>{
   const score=repertoireScore(id), studio=repertoireProject(id);
+  const end=ticksLength(studio);
+  const duration=clock(studio.tempos).secondsAt(end);
+  assert.equal(Math.round(duration),seconds);
+  assert.equal(score.measures.at(-1).barline,'final');
+  const cues=studio.tracks[0].clips.filter(clip=>clip.section);
+  assert.equal(cues.length,verses+2);
+  assert.equal(cues.at(-1).name,'Ending');
+  const timeline=compileSequence(studio,0,end,false);
+  assert.equal(timeline.notes[0].at,0);
+  assert.equal(Math.max(...timeline.notes.map(note=>note.end)),duration);
   assert.equal(studio.title,score.metadata.title);
   assert.equal(studio.tempos[0].microseconds,Math.round(6e7/bpm));
   for(const [partIndex,part] of score.parts.entries()) {
@@ -16,7 +27,7 @@ for(const {id,title,bpm} of repertoire) test(title+' agrees across staff, tablat
       let tick=0;
       const expected=[];
       for(const entry of bar.events.filter(event=>event.partId===part.id)) {
-        const length=4*PPQ/entry.value;
+        const length=4*PPQ*timeNumber(eventDuration(entry));
         assert.equal(new Set(entry.pitches.map(p=>p.string)).size,entry.pitches.length);
         for(const p of entry.pitches) {
           assert.equal(midiPitch(p),part.tuning[p.string-1]+p.fret);
@@ -30,7 +41,7 @@ for(const {id,title,bpm} of repertoire) test(title+' agrees across staff, tablat
     }
   }
   if(id==='mountains') {
-    assert.deepEqual(score.measures.flatMap(bar=>bar.rehearsal||[]),['Intro · 4 beats','Sing','Sing again','Ending']);
+    assert.deepEqual(score.measures.flatMap(bar=>bar.rehearsal||[]),['Intro · 4 beats','Sing','Sing again','Final round','Ending']);
     assert.equal(studio.tracks.length,3);
     assert.ok(studio.tracks.slice(1).every(track=>track.clips[0].start===4*PPQ));
   }

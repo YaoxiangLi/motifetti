@@ -146,3 +146,34 @@
   .music-library-trigger,.notation-actions button,.midi-heading button {min-height:44px}
 }
 @media(prefers-reduced-motion:reduce) {.card:hover {transform:none}}
+
+.music-library input[type=search] {
+  width:100%;min-height:44px;padding:8px 14px;border:1px solid #c7bdb6;
+  border-radius:9px;margin-bottom:18px;background:#fffefa;color:var(--wine)
+}
+.library-piece[hidden] {display:none}
+.library-piece .music-sleeve {aspect-ratio:1.7}
+.sleeve-mary {background:#b8ded3}
+.sleeve-mary i {background:#fff6de;width:36%;aspect-ratio:1;border-radius:50%;left:22%;top:21%}
+.sleeve-mary i:nth-child(2) {left:40%;top:26%}
+.sleeve-mary i:last-child {width:18%;background:#423444;left:61%;top:36%}
+.sleeve-london {background:linear-gradient(#ecc3a5 70%,#62999d 70%)}
+.sleeve-london i {width:45%;height:48%;border:12px solid #84485b;border-bottom:0;border-radius:60px 60px 0 0;top:25%;left:7%}
+.sleeve-london i:nth-child(2) {left:48%}
+.sleeve-london i:last-child {width:100%;height:8%;border:0;background:#56364c;left:0;top:23%}
+.sleeve-joy {background:repeating-conic-gradient(from 0deg at 50% 100%,#f7bb65 0 12deg,#fbdf98 12deg 24deg)}
+.sleeve-joy i:first-child {width:50%;aspect-ratio:1;border-radius:50%;background:#b34d3f;top:55%;left:25%}
+.sleeve-buns {background:#813d46}
+.sleeve-buns i {width:30%;aspect-ratio:1;border-radius:50%;left:2%;top:31%;background:linear-gradient(45deg,transparent 47%,#ffe8af 47% 53%,transparent 53%),linear-gradient(-45deg,#cd8448 47%,#ffe8af 47% 53%,#cd8448 53%)}
+.sleeve-buns i:nth-child(2) {left:35%;top:16%}
+.sleeve-buns i:last-child {left:68%}
+.sleeve-row {background:linear-gradient(#9fcbd4 70%,#265976 70%)}
+.sleeve-row i:first-child {inset:12% 48% 34% 25%;background:#fff3d9;clip-path:polygon(100% 0,100% 100%,0 100%)}
+.sleeve-row i:nth-child(2) {inset:26% 28% 34% 55%;background:#b94639;clip-path:polygon(0 0,100% 100%,0 100%)}
+.sleeve-row i:last-child {inset:68% 20% 19%;background:#4b2f47;clip-path:polygon(0 0,100% 0,82% 100%,18% 100%)}
+.sleeve-farm {background:linear-gradient(#fae5af 62%,#649074 62%)}
+.sleeve-farm i:first-child {inset:15% 25% 21%;background:#b44c38;clip-path:polygon(50% 0,100% 38%,100% 100%,0 100%,0 38%)}
+.sleeve-farm i:nth-child(2) {inset:44% 41% 21%;background:#73353b;border:3px solid #fee1a9}
+.studio-cues {display:flex;gap:6px;flex-wrap:wrap}
+.studio-cues:not(:empty) {margin-bottom:10px}
+@media(max-width:650px) {.library-piece .music-sleeve {aspect-ratio:auto}}

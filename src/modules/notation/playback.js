@@ -235,9 +235,23 @@ export class Transport {
     const context=new OfflineAudioContext(2,frames,44100);
     this.#instruments=timeline.instrumentBank?await loadInstruments():null;
     this.#setup(context);
-    for(const note of timeline.notes) this.#sound(context,note,note.at,note.end);
     for(const region of timeline.audio??[]) scheduleRegion(context,region,this.#master,region.at,region.end,0);
-    return context.startRendering();
+    // Keep future instrument nodes out of the graph until their section renders.
+    const notes=[...timeline.notes].sort((a,b)=>a.at-b.at);
+    const batch=context.suspend && context.resume ? 4 : Infinity;
+    let index=0;
+    let rendering;
+    for(let boundary=batch; ;boundary+=batch) {
+      while(index<notes.length && notes[index].at<boundary+.1) {
+        const note=notes[index++];
+        this.#sound(context,note,note.at,note.end);
+      }
+      const pause=index<notes.length && boundary<end ? context.suspend(boundary) : null;
+      if(!rendering) rendering=context.startRendering();
+      else await context.resume();
+      if(!pause) return rendering;
+      await pause;
+    }
   }
 
   #sound(context, note, at, end) {

@@ -18,6 +18,7 @@ export const markup=`
     <div class="midi-fields studio-generator" hidden><label>Part<select name="pattern"><option>Chord progression</option><option>Bass line</option><option>Melody</option><option>Drum pattern</option></select></label>
     <label>Key<select name="patternKey">${['C','D♭','D','E♭','E','F','F♯','G','A♭','A','B♭','B'].map((k,i)=>'<option value="'+i+'">'+k+'</option>').join('')}</select></label>
     <button data-act="insertPhrase">Insert four bars at playhead</button></div>
+    <div class="studio-cues" role="group" aria-label="Jump to section"></div>
     <div class="studio-timeline"></div>
     <fieldset class="studio-audio-edit" hidden><legend>Audio region</legend><div class="midi-fields">
     <label>Name<input name="audioName" maxlength="120"></label>

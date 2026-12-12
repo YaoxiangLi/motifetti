@@ -27,12 +27,15 @@ Visual edits regenerate LilyPond from the supported score data. Motifetti keeps 
 
 Choose **Built-in music** and select an illustrated song card in Guitar Tabs, Sheet Music, or Motifetti Studio. Each selection opens an editable copy. Save it locally to keep your arrangement. The featured record on the dashboard opens the mountain accompaniment directly in Studio.
 
-- **I Love the Mountains** is a sing-along backing in C at 104 BPM. Press Play and listen for four beats of guitar. Start singing on bar 2, repeat on bar 10, and finish on bar 18. Studio gives the guitar, upright bass, and shaker independent mixer controls. The score and tab show the guitar accompaniment and chord changes.
+- **I Love the Mountains** is a sing-along backing in C at 104 BPM. Press Play and listen for four beats of guitar. Start singing on bar 2, repeat on bars 10 and 18, and land on the final chord at bar 26. Studio gives the guitar, upright bass, and shaker independent mixer controls. The score and tab show the guitar accompaniment and chord changes.
 - **Twinkle, Twinkle, Little Star** and **Frère Jacques** include a playable guitar melody and a separate fingerpicked accompaniment. In Studio, mute **Melody guide** when the singers are ready to carry the tune.
+- **Mary Had a Little Lamb**, **London Bridge Is Falling Down**, **Ode to Joy**, **Hot Cross Buns**, **Lightly Row**, and **Old MacDonald Had a Farm** have two to four verses, each with a two-bar guitar introduction before the first verse and a two-bar ending. The Studio melody guides include flute, clarinet, piano, marimba, vibraphone, and accordion.
 
-The guitar parts, bass line, and percussion were arranged for Motifetti. The camp song uses the C–Am–Dm–G7 changes printed in the [camp songbook](https://www.churchofjesuschrist.org/music/bc/music/pdf/camp-songs/I-Love-the-Mountains.pdf). All three arrangements are bundled with the app for offline use.
+Search by title or browse the song cards for tempo, length, and verse count. Studio’s section buttons above the timeline stop playback at the chosen cue and turn off looping. Press **Play** to rehearse from there. Each track has independent mute, solo, volume, and pan controls.
 
-![Built-in music library showing the three arrangements](docs/screenshots/music-library.webp)
+The guitar parts, bass line, and percussion were arranged for Motifetti. The camp song uses the C–Am–Dm–G7 changes printed in the [camp songbook](https://www.churchofjesuschrist.org/music/bc/music/pdf/camp-songs/I-Love-the-Mountains.pdf). All nine arrangements are bundled with the app for offline use.
+
+![Built-in music library](docs/screenshots/music-library.webp)
 
 ## Motifetti Studio
 

@@ -1,3 +1,4 @@
+import {repertoire} from '../../src/music/repertoire/library.js';
 import {testStudioAudio} from './studio-audio.mjs';
 import {demoScore, makePart} from '../../src/music/model/score.js';
 import {deflateSync} from 'node:zlib';
@@ -500,7 +501,13 @@ try {
     await music.setViewportSize({width,height:900});
     await music.goto(origin+prefix+'#'+route);
     const picker=music.getByRole('button',{name:'Built-in music'});
-    for(const [id,title] of [['mountains','I Love the Mountains'],['twinkle','Twinkle, Twinkle, Little Star'],['brother','Frère Jacques']]) {
+    await picker.click();
+    const search=music.getByRole('searchbox',{name:'Search songs'});
+    await search.fill('frere');
+    assert.equal(await music.locator('.library-piece:visible').count(),1);
+    await search.press('Escape');
+    if(await search.isVisible()) await search.press('Escape');
+    for(const {id,title} of repertoire) {
       await picker.click();
       const shelf=music.getByRole('dialog',{name:'Built-in music'});
       await shelf.locator('[data-piece="'+id+'"]').click();

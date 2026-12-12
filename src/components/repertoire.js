@@ -13,11 +13,27 @@ export function attachRepertoire(root, openPiece, signal) {
   dialog.setAttribute('aria-labelledby','music-library-title');
   dialog.innerHTML=`<header><div><h2 id="music-library-title">Built-in music</h2><p>Choose an arrangement to open in ${root.querySelector('.midi-studio')?'Studio':root.querySelector('.tab-workspace')?'Guitar Tabs':'Sheet Music'}.</p></div>
     <button type="button" class="library-close" aria-label="Close music library" autofocus>×</button></header>
+    <input type="search" aria-label="Search songs" placeholder="Search songs">
+    <p role="status" hidden>No matching songs</p>
     <div class="library-shelves">${repertoire.map(piece=>`<button type="button" class="library-piece" data-piece="${piece.id}">
-      ${sleeve(piece.id)}<span class="library-caption"><small>C major · ${piece.bpm} BPM</small>
-      <strong>${piece.title}</strong><span>${piece.detail}</span></span></button>`).join('')}</div>`;
+      ${sleeve(piece.id)}<span class="library-caption"><small>C major · ${piece.bpm} BPM · ${Math.floor(piece.seconds/60)}:${String(piece.seconds%60).padStart(2,'0')}</small>
+      <strong>${piece.title}</strong><span>${piece.detail} · ${piece.verses} ${piece.id==='mountains'?'rounds':'verses'}</span></span></button>`).join('')}</div>`;
   document.body.append(dialog);
-  trigger.addEventListener('click',()=>dialog.showModal(),{signal});
+  const search=dialog.querySelector('input');
+  const cards=[...dialog.querySelectorAll('[data-piece]')];
+  const normalize=text=>text.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
+  function filterSongs() {
+    const query=normalize(search.value);
+    cards.forEach(card=>{card.hidden=!normalize(card.querySelector('strong').textContent).includes(query);});
+    dialog.querySelector('[role=status]').hidden=cards.some(card=>!card.hidden);
+  }
+  search.addEventListener('input',filterSongs,{signal});
+  trigger.addEventListener('click',()=>{
+    search.value='';
+    filterSongs();
+    dialog.showModal();
+    dialog.scrollTop=0;
+  },{signal});
   dialog.addEventListener('click',event=>{
     const card=event.target.closest('[data-piece]');
     if(card) {

@@ -55,15 +55,29 @@ export function repertoireScore(id) {
     const bar = makeMeasure();
     if(piece.sections?.[index]) bar.rehearsal = piece.sections[index];
     if(piece.melody) {
-      for(const [pitch,beats] of piece.melody[index]) bar.events.push(event(score.parts[0],[pitch],beats,84));
+      let beat=0;
+      for(const [pitch,beats] of piece.melody[index]) {
+        const accent=beat===0 ? 84 : Number.isInteger(beat) ? 77 : 68;
+        bar.events.push(event(score.parts[0],[pitch],beats,accent-(index%2 ? 4 : 0)));
+        beat+=beats;
+      }
     }
     const last = index===piece.harmony.length-1;
     if(last) bar.barline = 'final';
     if(last && !piece.melody) bar.events.push(event(backing,voicings.C,4,75,'C'));
     else chords.forEach((name,half)=>{
       const [bass,...upper] = voicings[name];
-      bar.events.push(event(backing,[bass],1,76,half===0 || chords[0]!==name ? name : ''),
-        event(backing,upper,1,62));
+      const symbol=half===0 || chords[0]!==name ? name : '';
+      if(last && half===1) {
+        bar.events.push(event(backing,[bass,...upper],2,63,symbol));
+        return;
+      }
+      bar.events.push(event(backing,[bass],1,half ? 68 : 76,symbol));
+      const brokenChord=id==='twinkle' || id==='mountains' && index>=9 || id==='brother' && index>=4;
+      if(brokenChord) {
+        bar.events.push(event(backing,upper.slice(0,2),.5,60),
+          event(backing,upper.slice(2),.5,half ? 54 : 58));
+      } else bar.events.push(event(backing,upper,1,half ? 57 : 63));
     });
     return bar;
   });

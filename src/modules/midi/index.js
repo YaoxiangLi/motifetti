@@ -1,3 +1,4 @@
+import {attachRepertoire} from '../../components/repertoire.js';
 import {repertoireProject} from './repertoire.js';
 import {loadInstruments,instrumentVoice} from './instruments.js';
 import {effects} from './effects.js';
@@ -767,15 +768,6 @@ export function mount(root) {
 
   listen(studio,'change',async event=>{
     const name=event.target.name;
-    if(name==='repertoire') {
-      const id=event.target.value;
-      event.target.value='';
-      if(id&&!recordMode&&allowReplace()) {
-        replace(repertoireProject(id));
-        status(id==='mountains'?'Four beats of guitar intro. Sing on bar 2 and repeat on bar 10.':'Mute the Melody guide track to sing with guitar alone.');
-      }
-      return;
-    }
     if(name==='instrument') {
       if(recordMode||!field(name).selectedOptions.length) return;
       remember();
@@ -861,7 +853,7 @@ export function mount(root) {
   });
 
   listen(window,'keydown',event=>{
-    if(event.repeat||event.altKey||event.target.closest?.('input,textarea,select,[contenteditable]')) return;
+    if(document.querySelector('.music-library[open]')||event.repeat||event.altKey||event.target.closest?.('input,textarea,select,[contenteditable]')) return;
     const key=event.key.toLowerCase();
     const shortcut=event.metaKey||event.ctrlKey;
     const action=shortcut?({a:'all',c:'copy',v:'paste',z:event.shiftKey?'redo':'undo',y:'redo'})[key]:
@@ -886,6 +878,16 @@ export function mount(root) {
     if(dirty) {event.preventDefault();event.returnValue='';}
   });
 
+  function openArrangement(id) {
+    if(recordMode || capture || pendingMic || saving) {
+      status('Finish recording or saving before opening an arrangement.');
+      return;
+    }
+    if(!allowReplace()) return;
+    replace(repertoireProject(id));
+    status(id==='mountains'?'Four beats of guitar intro. Sing on bar 2 and repeat on bar 10.':'Mute the Melody guide track to sing with guitar alone.');
+  }
+  attachRepertoire(root,openArrangement,signal);
   field('loopEnd').value=formatBeat(ticksLength(song));
   automationFields();
   loadInstruments().then(bank=>{
@@ -894,7 +896,9 @@ export function mount(root) {
     field('instrument').value=part().channel===9?'kit':part().program;
   }).catch(e=>{if(!signal.aborted)status(e.message);});
   draw();
-  const projectID=new URLSearchParams(location.hash.split('?')[1]).get('project');
+  const routeParams=new URLSearchParams(location.hash.split('?')[1]);
+  if(routeParams.get('piece')==='mountains') openArrangement('mountains');
+  const projectID=routeParams.get('project');
   library().then(()=>{
     const requested=records.find(record=>record.id===projectID);
     if(requested&&!signal.aborted&&!dirty) replace(requested.score,requested);

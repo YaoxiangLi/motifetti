@@ -1,5 +1,5 @@
 import {repertoireScore} from '../../music/repertoire/library.js';
-import {repertoirePicker} from '../../components/repertoire.js';
+import {attachRepertoire,repertoirePicker} from '../../components/repertoire.js';
 import {setupSheetWorkspace} from './sheet-workspace.js';
 import {guitarFlags,guitarChoices,guitarSounds,noteTechniques,eventTechniques} from '../../music/model/guitar-techniques.js';
 import {tuningPresets, stringsOf, frettedPitch, makeFrettedPart, retunePart, assignFingerings, newTabScore, fingerstyleStudy} from '../../music/model/fretted.js';
@@ -1149,11 +1149,7 @@ export function mount(root,{startInTab=false}={}) {
   field('master').oninput=()=>{transport.volume=+field('master').value;engraving?.volume(+field('master').value);};
   field('seek').oninput=()=>stop(+field('seek').value);
   field('title').onchange=()=>change(()=>{score.metadata.title=field('title').value.trim();});
-  field('repertoire').onchange=event=>{
-    const id=event.target.value;
-    event.target.value='';
-    if(id) replace(repertoireScore(id));
-  };
+  attachRepertoire(root,id=>{if(!busy) replace(repertoireScore(id));},abort.signal);
   field('bpm').onchange=()=>change(()=>{score.bpm=+field('bpm').value;});
   field('key').onchange=()=>change(()=>{
     if(field('localKey').checked) current().key=+field('key').value;

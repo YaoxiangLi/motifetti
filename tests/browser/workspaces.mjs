@@ -499,9 +499,11 @@ try {
   for(const [route,width] of [['tab',390],['notation',820],['studio',1360]]) {
     await music.setViewportSize({width,height:900});
     await music.goto(origin+prefix+'#'+route);
-    const picker=music.getByRole('combobox',{name:'Open built-in music'});
+    const picker=music.getByRole('button',{name:'Built-in music'});
     for(const [id,title] of [['mountains','I Love the Mountains'],['twinkle','Twinkle, Twinkle, Little Star'],['brother','Frère Jacques']]) {
-      await picker.selectOption(id);
+      await picker.click();
+      const shelf=music.getByRole('dialog',{name:'Built-in music'});
+      await shelf.locator('[data-piece="'+id+'"]').click();
       if(route==='studio') assert.equal(await music.locator('input[name=title]').inputValue(),title);
       else {
         assert.equal(await music.locator('.score-title').textContent(),title);

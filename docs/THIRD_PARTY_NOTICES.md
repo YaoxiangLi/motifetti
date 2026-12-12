@@ -1,6 +1,6 @@
 # Third-party notices
 
-Motifetti's tools run with native browser APIs. The geometric illustrations are original application artwork. Typography uses device fonts. The click sounds and string references are synthesized with Web Audio.
+Motifetti's tools run with native browser APIs. The geometric illustrations are original application artwork. The interface bundles Latin webfonts from Fontsource 5.2.6. DM Sans and Instrument Serif use the SIL Open Font License 1.1. [DM Sans license](../public/licenses/DM-Sans-OFL.txt) · [Instrument Serif license](../public/licenses/Instrument-Serif-OFL.txt) The click sounds and string references are synthesized with Web Audio.
 
 | Direct development tool | Version | License | Use |
 |---|---|---|---|

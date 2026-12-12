@@ -367,15 +367,3 @@ nav a {
 }
 .future>div {min-width:0;overflow-wrap:anywhere}
 @media(max-width:650px) {.future {grid-template-columns:1fr}}
-
-.repertoire-picker {
-  width: 10.3rem;
-  max-width: 100%;
-  min-height: 2.5rem;
-  font: inherit;
-  border: 1px solid currentColor;
-  border-radius: .5rem;
-  padding-inline: .5rem;
-  background: #fff0b8;
-  color: #59234f;
-}

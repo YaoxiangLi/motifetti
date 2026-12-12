@@ -11,6 +11,7 @@ export function repertoireProject(id) {
     const lane = track(part.name,index);
     lane.program = part.name==='Melody guide' ? 10 : 24;
     lane.gain = part.name==='Melody guide' ? .52 : .78;
+    lane.pan = part.name==='Melody guide' ? .08 : -.12;
     lane.clips = score.measures.map((bar,i)=>{
       const entries = bar.events.filter(entry=>entry.partId===part.id);
       const label = bar.rehearsal || entries.map(entry=>entry.chordSymbol).filter(Boolean).join(' · ') || part.name;
@@ -31,6 +32,7 @@ export function repertoireProject(id) {
     bass.gain = .58;
     const shaker = track('Soft shaker',9);
     shaker.gain = .4;
+    shaker.pan = .22;
     for(const [i,guitar] of song.tracks[0].clips.entries()) {
       if(i===0) continue; // Let the guitar alone give the singers their cue.
       const ending = i===score.measures.length-1;
@@ -43,6 +45,7 @@ export function repertoireProject(id) {
       if(ending) continue;
       const pulse = clip(guitar.name,guitar.start,guitar.length);
       for(const beat of [0,1,2,3]) pulse.notes.push(note(70,beat*PPQ,PPQ/4,beat%2 ? 62 : 44));
+      if(i>=9 && i%2===0) pulse.notes.push(note(70,3.5*PPQ,PPQ/8,40));
       shaker.clips.push(pulse);
     }
     song.tracks.push(bass,shaker);

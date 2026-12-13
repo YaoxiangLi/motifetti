@@ -1,3 +1,4 @@
+import {sinian,sinianProject} from '../src/modules/midi/sinian.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {repertoire,repertoireScore} from '../src/music/repertoire/library.js';
@@ -45,4 +46,20 @@ for(const {id,title,bpm,seconds,verses} of repertoire) test(title+' agrees acros
     assert.equal(studio.tracks.length,3);
     assert.ok(studio.tracks.slice(1).every(track=>track.clips[0].start===4*PPQ));
   }
+});
+
+
+test('思念 has two vocal passes, a tempo return and independently mutable flute',()=>{
+  const song=sinianProject();
+  const end=ticksLength(song);
+  assert.equal(end,96*4*PPQ);
+  assert.equal(Math.round(clock(song.tempos).secondsAt(end)),sinian.seconds);
+  assert.equal(song.tempos.at(-1).microseconds,song.tempos[0].microseconds);
+  const sections=song.tracks[0].clips;
+  assert.deepEqual(sections.filter(c=>c.name.startsWith('主歌')).map(c=>c.start/(4*PPQ)+1),[5,52]);
+  const flute=song.tracks.find(track=>track.program===73);
+  assert.ok(compileSequence(song,0,end,false).notes.some(n=>n.program===73));
+  flute.mute=true;
+  const backing=compileSequence(song,0,end,false);
+  assert.ok(backing.notes.length>0 && backing.notes.every(n=>n.program!==73));
 });

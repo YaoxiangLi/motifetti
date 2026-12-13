@@ -1,3 +1,4 @@
+import {sinian,sinianProject} from './sinian.js';
 import {repertoire} from '../../music/repertoire/library.js';
 import {attachRepertoire} from '../../components/repertoire.js';
 import {repertoireProject} from './repertoire.js';
@@ -894,6 +895,7 @@ export function mount(root) {
     if(dirty) {event.preventDefault();event.returnValue='';}
   });
 
+  const studioPieces=[sinian,...repertoire];
   function openArrangement(id) {
     if(recordMode || capture || pendingMic || saving) {
       status('Finish recording or saving before opening an arrangement.');
@@ -902,10 +904,15 @@ export function mount(root) {
     if(!allowReplace()) return;
     field('loop').checked=false;
     field('loopStart').value=1;
+    if(id===sinian.id) {
+      replace(sinianProject());
+      status('《思念》· F 大调 · 第 5 小节开唱。长笛副旋律可单独静音。');
+      return;
+    }
     replace(repertoireProject(id));
     status(id==='mountains'?'Four beats of guitar intro. Sing on bars 2, 10 and 18.':'Sing after two bars. Mute Melody guide for backing only.');
   }
-  attachRepertoire(root,openArrangement,signal);
+  attachRepertoire(root,openArrangement,signal,studioPieces);
   field('loopEnd').value=formatBeat(ticksLength(song));
   automationFields();
   loadInstruments().then(bank=>{
@@ -916,7 +923,7 @@ export function mount(root) {
   draw();
   const routeParams=new URLSearchParams(location.hash.split('?')[1]);
   const pieceID=routeParams.get('piece');
-  if(repertoire.some(piece=>piece.id===pieceID)) openArrangement(pieceID);
+  if(studioPieces.some(piece=>piece.id===pieceID)) openArrangement(pieceID);
   const projectID=routeParams.get('project');
   library().then(()=>{
     const requested=records.find(record=>record.id===projectID);

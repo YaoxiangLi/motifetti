@@ -177,3 +177,7 @@
 .studio-cues {display:flex;gap:6px;flex-wrap:wrap}
 .studio-cues:not(:empty) {margin-bottom:10px}
 @media(max-width:650px) {.library-piece .music-sleeve {aspect-ratio:auto}}
+.sleeve-sinian {background:linear-gradient(#31274e,#bc7683 66%,#522d50 66%)}
+.sleeve-sinian i:first-child {width:24%;aspect-ratio:1;border-radius:50%;left:55%;top:12%;background:#ffe5ad}
+.sleeve-sinian i:nth-child(2) {inset:38% 0 30%;background:#382746;clip-path:polygon(0 22%,21% 0,52% 85%,80% 37%,100% 65%,100% 100%,0 100%)}
+.sleeve-sinian i:last-child {inset:70% 22% 0 56%;background:repeating-linear-gradient(#e9b497 0 2px,transparent 2px 6px);clip-path:polygon(0 0,100% 0,50% 100%)}

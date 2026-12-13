@@ -209,3 +209,11 @@
 }
 .sing-message {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
 .sing-message button {flex:none;font-size:13px}
+.midi-studio button.sing-preview:not([hidden]) {
+  display:grid;gap:5px;justify-items:center;width:100%;min-width:0;white-space:normal;
+  background:#302137;border:1px solid #49344b;border-radius:14px;padding:14px;color:#ffebac;
+}
+.sing-preview[hidden] {display:none}
+.sing-preview strong {font-size:clamp(21px,2.3vw,34px);line-height:1.35;overflow-wrap:anywhere}
+.sing-preview small {color:#ebd1cd;font-weight:500}
+.sing-preview span {color:#e3cedf;font-size:clamp(16px,1.6vw,21px);font-weight:400}

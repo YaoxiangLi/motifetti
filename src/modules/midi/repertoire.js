@@ -1,3 +1,4 @@
+import {songbookLyrics} from './songbook.js';
 import {repertoire,repertoireScore} from '../../music/repertoire/library.js';
 import {eventDuration,timeNumber,midiPitch} from '../../music/model/score.js';
 import {project,track,clip,note,validate,PPQ} from './model.js';
@@ -50,5 +51,7 @@ export function repertoireProject(id) {
     shaker.clips.push(pulse);
   }
   song.tracks.push(bass,shaker);
+  song.lyrics=songbookLyrics(id,song.tracks[0].clips);
+  if(id==='mountains') song.lyricCredit='Motifetti 原创跟唱词';
   return validate(song);
 }

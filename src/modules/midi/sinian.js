@@ -1,3 +1,4 @@
+import {sinianLyrics} from './songbook.js';
 import {project,track,clip,note,validate,PPQ,clock} from './model.js';
 
 // Original accompaniment in F. Each chord occupies two beats.
@@ -44,6 +45,8 @@ const fills={
 export function sinianProject() {
   const song=project();
   song.title=sinian.title;
+  song.lyricCredit='Motifetti 原创跟唱词';
+  song.lyrics=sinianLyrics();
   song.tempos=structuredClone(tempos);
   song.tracks=[
     ['钢琴',0,0,.66,-.16],['尼龙吉他',1,24,.47,.26],['弦乐',2,48,.31,-.08],

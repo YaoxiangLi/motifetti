@@ -11,6 +11,9 @@ export const markup=`
     <div class="midi-loop"><label><input name="loop" type="checkbox"> Loop</label>
     ${num('loopStart','From beat',1,559241,1,.25)}${num('loopEnd','To beat',1,559241,5,.25)}</div>
   </div>
+  <button type="button" class="sing-preview" aria-haspopup="dialog" hidden>
+    <small></small><strong></strong><span></span>
+  </button>
   <section class="midi-panel studio-arrange" aria-label="Arrangement timeline">
     <div class="midi-section"><h2>Arrangement</h2><div class="midi-actions">
       <button data-act="generate">Add phrase</button><button data-act="audioImport">Import audio</button><input type="file" name="audioFile" accept="audio/*,.wav,.mp3,.flac,.m4a,.ogg" hidden>

@@ -69,6 +69,21 @@ export function parseLyrics(source,song) {
 }
 
 export function attachLyrics(root,{signal,getSong,getTick,playing,toggle,seek,save,persist}) {
+  const preview=root.querySelector('.sing-preview');
+  preview.onclick=()=>root.querySelector('.sing-open').click();
+  let previousLines,previousIndex;
+  function previewAt(tick) {
+    const {lyrics,title,lyricCredit}=getSong();
+    preview.hidden=!lyrics?.length;
+    if(preview.hidden)return;
+    const index=lyrics.findLastIndex(line=>line.tick<=tick);
+    if(previousLines===lyrics && previousIndex===index)return;
+    previousLines=lyrics;
+    previousIndex=index;
+    preview.querySelector('small').textContent=[title,lyricCredit,'大字跟唱 ↗'].filter(Boolean).join(' · ');
+    preview.querySelector('strong').textContent=lyrics[index]?.text||'♪';
+    preview.querySelector('span').textContent=lyrics[index+1]?.text??'';
+  }
   const modal=document.createElement('dialog');
   modal.className='sing-dialog';
   modal.lang='zh-CN';
@@ -106,6 +121,7 @@ export function attachLyrics(root,{signal,getSong,getTick,playing,toggle,seek,sa
     update();
   }
   function update() {
+    previewAt(getTick());
     if(!modal.open)return;
     const tick=getTick();
     key('play').textContent=playing()?'暂停':'播放';
@@ -137,7 +153,7 @@ export function attachLyrics(root,{signal,getSong,getTick,playing,toggle,seek,sa
     const song=getSong();
     time=clock(song.tempos);
     slider.max=ticksLength(song);
-    find('strong').textContent=song.title;
+    find('strong').textContent=[song.title,song.lyricCredit].filter(Boolean).join(' · ');
     find('.sing-source').hidden=song.title!=='思念';
     lines=structuredClone(song.lyrics??[]);
     key('persist').hidden=key('export').hidden=!lines.length;

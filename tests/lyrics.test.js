@@ -20,3 +20,19 @@ test('numbered endings follow both vocal passes and the interlude',()=>{
   assert.deepEqual([0,14,15,29].map(i=>lines[i].tick/(4*PPQ)+1),[5,45,52,92]);
   assert.equal(lines.at(-1).text,'五。');
 });
+
+import {repertoire} from '../src/music/repertoire/library.js';
+import {repertoireProject} from '../src/modules/midi/repertoire.js';
+import {ticksLength} from '../src/modules/midi/model.js';
+
+test('all ten Studio arrangements include ordered lyrics through the last section',()=>{
+  const songs=[sinianProject(),...repertoire.map(piece=>repertoireProject(piece.id))];
+  assert.equal(songs.length,10);
+  for(const song of songs) {
+    assert.equal(song.lyrics[0].tick,0);
+    assert.ok(song.lyrics.every((line,i)=>line.text && (!i || line.tick>song.lyrics[i-1].tick)));
+    const sections=song.tracks[0].clips.filter(clip=>clip.section);
+    for(const section of sections) assert.ok(song.lyrics.some(line=>line.tick===section.start),song.title+' '+section.name);
+    assert.ok(song.lyrics.at(-1).tick<ticksLength(song));
+  }
+});

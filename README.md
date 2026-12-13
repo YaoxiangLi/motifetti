@@ -41,6 +41,10 @@ The guitar parts, bass line, and percussion were arranged for Motifetti. The cam
 
 [Open 思念 in Studio](https://yaoxiangli.github.io/motifetti/#studio?piece=sinian). The four-bar guitar and piano intro leads into the first vocal entry at bar 5. The second pass begins at bar 52. Use the section buttons to rehearse or mute 长笛副旋律 to remove the flute responses. This original backing follows the F major, 4/4, 108 BPM setting of the song by 谷建芬 and 乔羽, performed by 毛阿敏. [Score reference by 亮戈](https://www.cangqiang.com.cn/bofang/138094.html)
 
+### 歌词跟唱
+
+打开 Studio 的「歌词跟唱」，导入 LRC 或逐行粘贴歌词。《思念》还可导入参考谱保存的 HTML 网页，或粘贴保留两个编号的“歌词段落”。时间点按本版伴奏估算。点击某句可跳到该句，播放时点「标记第几句」可调整起唱时间。「保存工程」保存在本机，跨设备使用「导出 LRC」。歌词由使用者提供，网页文件在本机读取。
+
 ## Motifetti Studio
 
 Open **Motifetti Studio** to arrange audio and MIDI on one timeline. Start with the eight-bar *Night train* session or create a project. Drag a region to move it, or select it to edit its start beat. **Record audio** captures a microphone take alongside a non-looping arrangement. **Finish take** adds its waveform to the timeline. Audio regions support trimming, splitting, fades, normalization, mute, solo, volume, pan and ordered effects. **Export WAV** renders a stereo mix. Local project saves include audio sources.

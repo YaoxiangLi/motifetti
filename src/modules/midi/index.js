@@ -1,3 +1,4 @@
+import {attachLyrics} from './lyrics.js';
 import {sinian,sinianProject} from './sinian.js';
 import {repertoire} from '../../music/repertoire/library.js';
 import {attachRepertoire} from '../../components/repertoire.js';
@@ -111,6 +112,7 @@ export function mount(root) {
   }
 
   function position() {
+    updateLyrics();
     const meter=song.meters.findLast(event=>event.tick<=cursor)??song.meters[0];
     let bars=0;
     for(let i=1;i<song.meters.length&&song.meters[i].tick<=cursor;i++){
@@ -870,7 +872,7 @@ export function mount(root) {
   });
 
   listen(window,'keydown',event=>{
-    if(document.querySelector('.music-library[open]')||event.repeat||event.altKey||event.target.closest?.('input,textarea,select,[contenteditable]')) return;
+    if(document.querySelector('.sing-dialog[open],.music-library[open]')||event.repeat||event.altKey||event.target.closest?.('input,textarea,select,[contenteditable]')) return;
     const key=event.key.toLowerCase();
     const shortcut=event.metaKey||event.ctrlKey;
     const action=shortcut?({a:'all',c:'copy',v:'paste',z:event.shiftKey?'redo':'undo',y:'redo'})[key]:
@@ -895,6 +897,24 @@ export function mount(root) {
     if(dirty) {event.preventDefault();event.returnValue='';}
   });
 
+  const updateLyrics=attachLyrics(root,{
+    signal,getSong:()=>song,getTick:()=>cursor,playing:()=>followPlay,
+    toggle:()=>actions.play(),seek:tick=>{field('loop').checked=false;seek(tick);},
+    persist:async()=>{
+      if(saving||recordMode||capture)throw Error('请先结束录音或等待保存完成。');
+      await actions.save();
+    },
+    save:lines=>{
+      if(recordMode||capture||saving) throw Error('请先结束录音或等待保存完成。');
+      undo.push(snapshot());
+      if(undo.length>60)undo.shift();
+      redo=[];
+      dirty=true;
+      song.lyrics=lines;
+      button('undo').disabled=false;
+      button('redo').disabled=true;
+    }
+  });
   const studioPieces=[sinian,...repertoire];
   function openArrangement(id) {
     if(recordMode || capture || pendingMic || saving) {

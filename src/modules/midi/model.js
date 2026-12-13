@@ -43,6 +43,10 @@ export function validate(song) {
       previous=item.tick;
     }
   }
+  if(song.lyrics!==undefined) {
+    require(Array.isArray(song.lyrics)&&song.lyrics.every((line,i)=>validTick(line?.tick)&&
+      typeof line.text==='string'&&(!i||line.tick>=song.lyrics[i-1].tick)),'Invalid lyric timing.');
+  }
   validateRegions(song.audioRegions??[]);
   for(const part of song.tracks) {
     unique(part);

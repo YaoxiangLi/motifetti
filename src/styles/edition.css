@@ -181,3 +181,31 @@
 .sleeve-sinian i:first-child {width:24%;aspect-ratio:1;border-radius:50%;left:55%;top:12%;background:#ffe5ad}
 .sleeve-sinian i:nth-child(2) {inset:38% 0 30%;background:#382746;clip-path:polygon(0 22%,21% 0,52% 85%,80% 37%,100% 65%,100% 100%,0 100%)}
 .sleeve-sinian i:last-child {inset:70% 22% 0 56%;background:repeating-linear-gradient(#e9b497 0 2px,transparent 2px 6px);clip-path:polygon(0 0,100% 0,50% 100%)}
+
+.sing-dialog {
+  color:#fff5e3;background:#291b2c;border:0;border-radius:18px;width:min(1000px,96vw);
+  height:90vh;height:90dvh;max-width:100%;max-height:100%;padding:clamp(10px,2vw,24px);
+}
+.sing-dialog[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;gap:10px}
+.sing-dialog::backdrop {background:#140c19cb}
+.sing-dialog header,.sing-dialog footer {display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:0;margin:0;border:0;color:inherit}
+.sing-dialog header strong {flex:1;min-width:55px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sing-dialog button {padding:8px 12px;min-height:44px;border:0;border-radius:10px;background:#50354f;color:inherit}
+.sing-dialog button:disabled {opacity:.5}
+.sing-dialog footer input {flex:1;min-width:70px;accent-color:#ffe59d}
+.sing-dialog footer span {float:none;margin:0;font-variant-numeric:tabular-nums}
+.sing-dialog button[data-key=play],.sing-dialog button[data-key=apply] {background:#ffe59d;color:#392139}
+.sing-editor,.sing-scroll {overflow:auto;overscroll-behavior:contain;min-width:0}
+.sing-editor textarea {display:block;width:100%;height:40%;min-height:110px;padding:12px;font:inherit;font-size:16px;line-height:1.6;border-radius:10px}
+.sing-editor input {display:block;margin:15px 0;max-width:100%}
+.sing-scroll {padding:22vh 0}
+.sing-scroll button {display:block;background:none;width:100%;padding:12px 6px;font-size:calc(clamp(23px,3.8vw,46px)*var(--scale,1));line-height:1.5;color:#c7afc4;overflow-wrap:anywhere}
+.sing-scroll button[aria-current] {color:#ffe59d;font-weight:700;background:#41293f}
+.sing-dialog output {font-size:13px;color:#edd8c4}
+@media(max-width:650px),(max-height:520px) {
+  .sing-dialog {width:100%;height:100dvh;border-radius:0;padding: max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+  .sing-dialog button {padding-inline:8px}
+  .sing-dialog footer {font-size:13px}
+}
+.sing-message {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+.sing-message button {flex:none;font-size:13px}

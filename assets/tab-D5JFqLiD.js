@@ -1,0 +1,1 @@
+import{mount as e}from"./notation-Cgg-QuO7.js";function t(t){return e(t,{startInTab:!0})}export{t as mount};
